@@ -1,0 +1,9 @@
+{
+  "name": "miniclaw-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Electron desktop shell for FanDot (米饭).",
+  "main": "dist/main.cjs",
+  "author": "小范 (Fan)",
+  "license": "MIT"
+}
