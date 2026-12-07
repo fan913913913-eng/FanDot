@@ -62,6 +62,7 @@ export function SessionMcpTools({
   canConsent = true,
   isGroup = false,
   coding = false,
+  approvalsOnly = false,
 }: {
   jid: string;
   sessionId: string;
@@ -70,6 +71,7 @@ export function SessionMcpTools({
   canConsent?: boolean;
   isGroup?: boolean;
   coding?: boolean;
+  approvalsOnly?: boolean;
 }) {
   const owner = useAuthStore((s) => s.user?.id);
   const base = `/api/groups/${encodeURIComponent(jid)}/sessions/${encodeURIComponent(sessionId)}`;
@@ -193,17 +195,24 @@ export function SessionMcpTools({
       receipt.acknowledge();
       if (valid(ticket)) await refresh();
     });
+  const activeApprovals = [
+    ...new Map(
+      [...rows, ...(options?.approvals ?? [])].map((row) => [row.id, row]),
+    ).values(),
+  ].filter((row) =>
+    ['pending', 'uncertain', 'dispatching'].includes(row.state),
+  );
+  if (approvalsOnly && activeApprovals.length === 0) return null;
   return (
-    <section aria-label="外部工具授权" className="min-w-0 space-y-3">
-      {[
-        ...new Map(
-          [...rows, ...(options?.approvals ?? [])].map((row) => [row.id, row]),
-        ).values(),
-      ]
-        .filter((row) =>
-          ['pending', 'uncertain', 'dispatching'].includes(row.state),
-        )
-        .map((row) => (
+    <section
+      aria-label="外部工具授权"
+      className={
+        approvalsOnly
+          ? 'min-w-0 shrink-0 space-y-3 border-b p-3'
+          : 'min-w-0 space-y-3'
+      }
+    >
+      {activeApprovals.map((row) => (
           <article
             key={row.id}
             className="min-w-0 space-y-2 rounded-lg border p-3"
@@ -283,12 +292,12 @@ export function SessionMcpTools({
             )}
           </article>
         ))}
-      {!canConsent && (
+      {!approvalsOnly && !canConsent && (
         <p role="status" className="text-sm text-muted-foreground">
           这个 Dot 当前没有有效的群聊执行租约。下一轮开始后可授权外部工具。
         </p>
       )}
-      {canConsent && (
+      {!approvalsOnly && canConsent && (
         <details
           className="max-h-[60dvh] overflow-y-auto"
           onToggle={(event) => {

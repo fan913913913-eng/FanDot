@@ -197,7 +197,7 @@ export function PersonalMemory({
   return (
     <section
       aria-label="个人记忆"
-      className="space-y-3 rounded-xl border bg-card p-4"
+      className="space-y-3 rounded-xl border border-violet-200/80 bg-violet-50/45 p-5 shadow-card dark:border-violet-900/60 dark:bg-violet-950/25"
     >
       <h2 className="font-semibold">个人记忆</h2>
       <p className="text-sm text-muted-foreground">

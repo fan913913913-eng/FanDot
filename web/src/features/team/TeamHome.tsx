@@ -25,8 +25,9 @@ import type {
   TeamAttention,
 } from '../../../../src/personal-agent/team-product-types';
 const field =
-  'min-h-11 w-full rounded-lg border bg-background px-3 py-2 text-sm';
-const button = 'min-h-11 rounded-lg border px-4 text-sm disabled:opacity-50';
+  'min-h-11 w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/70 transition-colors focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50';
+const button =
+  'inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-4 text-sm font-medium transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50';
 type Node = {
   id: string;
   name: string;
@@ -259,15 +260,19 @@ export function TeamHome({
     <>
       {!attentionOnly && (
         <>
-          <section aria-label="团队长期委托" className="team-goal-action">
+          <section
+            aria-label="团队长期委托"
+            className="team-goal-action rounded-xl border border-indigo-200/80 bg-indigo-50/45 px-4 py-3 shadow-card dark:border-indigo-900/55 dark:bg-indigo-950/25"
+          >
             {!!view?.attention.length && (
               <button
                 type="button"
-                className="min-h-11 text-sm text-muted-foreground"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-amber-200/90 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100/80 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300 cursor-pointer"
                 onClick={() =>
                   attentionRoot.current?.scrollIntoView({ block: 'start' })
                 }
               >
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 {view.attention.length} 项需要你处理
               </button>
             )}
@@ -276,7 +281,7 @@ export function TeamHome({
                 <SheetTrigger asChild>
                   <button
                     type="button"
-                    className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-indigo-200 bg-white/85 px-3.5 py-1.5 text-sm font-medium text-indigo-700 shadow-xs transition-colors hover:bg-white dark:border-indigo-800/70 dark:bg-indigo-950/60 dark:text-indigo-300 cursor-pointer"
                   >
                     <Plus size={16} />
                     创建团队长期目标
@@ -284,176 +289,211 @@ export function TeamHome({
                 </SheetTrigger>
                 <SheetContent
                   side={desktop ? 'right' : 'bottom'}
-                  className="goal-compose-sheet px-5"
+                  className="goal-compose-sheet flex flex-col gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
                 >
-                  <SheetHeader className="px-0 pr-9">
-                    <SheetTitle>交给 Dot 和团队</SheetTitle>
-                    <SheetDescription>
+                  <SheetHeader className="shrink-0 border-b border-border/70 px-6 py-5 pr-14">
+                    <SheetTitle className="text-lg font-semibold">
+                      交给 Dot 和团队
+                    </SheetTitle>
+                    <SheetDescription className="mt-1">
                       确认目标、完成条件与授权预算。声明资料不会自动授予访问权限。
                     </SheetDescription>
                   </SheetHeader>
-                  <form className="space-y-3" onSubmit={submit}>
-                    <label className="block text-sm">
-                      长期目标
-                      <textarea
-                        aria-label="交给团队的目标"
-                        className={field + ' mt-1 min-h-24'}
-                        value={objective}
-                        onChange={(event) => setObjective(event.target.value)}
-                        required
-                        maxLength={8000}
-                        disabled={busy || retry}
-                      />
-                    </label>
-                    <div>
-                      <label className="text-sm">
-                        协作团队
-                        <select
-                          aria-label="目标团队"
-                          className={field + ' mt-1'}
-                          value={teamId}
-                          onChange={(event) => setTeamId(event.target.value)}
+                  <form
+                    className="flex min-h-0 flex-1 flex-col !pb-0"
+                    onSubmit={submit}
+                  >
+                    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+                      <label className="block space-y-1.5 text-sm font-medium text-foreground">
+                        <span>长期目标</span>
+                        <textarea
+                          aria-label="交给团队的目标"
+                          className={`${field} min-h-24 resize-y font-normal leading-relaxed`}
+                          placeholder="描述希望团队持续推进的长期目标…"
+                          value={objective}
+                          onChange={(event) => setObjective(event.target.value)}
+                          required
+                          maxLength={8000}
                           disabled={busy || retry}
-                        >
-                          {teams.map((item) => (
-                            <option key={item.group_id} value={item.group_id}>
-                              {item.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="text-sm">
-                        最多推进几轮
-                        <input
-                          aria-label="目标推进预算"
-                          type="number"
-                          min={1}
-                          max={100}
-                          value={budget}
-                          className={field + ' mt-1'}
-                          disabled={busy || retry}
-                          onChange={(event) =>
-                            setBudget(Number(event.target.value))
-                          }
                         />
                       </label>
-                    </div>
-                    <fieldset
-                      className="flex flex-wrap gap-3"
-                      disabled={busy || retry}
-                    >
-                      <legend className="mb-1 text-sm">
-                        协调员可选择的 Dot（最多两个，按所选顺序推进）
-                      </legend>
-                      {team?.bots.map((bot) => (
-                        <label
-                          key={bot.member_id}
-                          className="flex min-h-11 items-center gap-2 text-sm"
-                        >
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <label className="block space-y-1.5 text-sm font-medium text-foreground">
+                          <span>协作团队</span>
+                          <select
+                            aria-label="目标团队"
+                            className={`${field} h-11 font-normal`}
+                            value={teamId}
+                            onChange={(event) => setTeamId(event.target.value)}
+                            disabled={busy || retry}
+                          >
+                            {teams.map((item) => (
+                              <option key={item.group_id} value={item.group_id}>
+                                {item.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block space-y-1.5 text-sm font-medium text-foreground">
+                          <span>最多推进几轮</span>
                           <input
-                            type="checkbox"
-                            checked={targets.includes(bot.member_id)}
-                            disabled={
-                              !targets.includes(bot.member_id) &&
-                              targets.length >= 2
-                            }
+                            aria-label="目标推进预算"
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={budget}
+                            className={`${field} h-11 font-normal`}
+                            disabled={busy || retry}
                             onChange={(event) =>
-                              setSelected((ids) =>
-                                event.target.checked
-                                  ? [...ids, bot.member_id]
-                                  : ids.filter((id) => id !== bot.member_id),
-                              )
+                              setBudget(Number(event.target.value))
                             }
                           />
-                          {bot.name}
                         </label>
-                      ))}
-                    </fieldset>
-                    <label className="block text-sm">
-                      完成条件（每行一项）
-                      <textarea
-                        aria-label="目标完成条件"
-                        className={field + ' mt-1 min-h-20'}
-                        value={criteria}
-                        onChange={(event) => setCriteria(event.target.value)}
-                        required
-                        maxLength={4000}
+                      </div>
+                      <fieldset
+                        className="m-0 space-y-2 border-0 p-0"
                         disabled={busy || retry}
-                      />
-                    </label>
-                    <label className="flex min-h-11 items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={automatic}
-                        onChange={(event) => setAutomatic(event.target.checked)}
-                        disabled={busy || retry}
-                      />
-                      批准的成果包含以上全部要点后自动完成；否则由我确认
-                    </label>
-                    {deviceCapable && (
-                      <label className="block text-sm">
-                        必须检查的本地资料（可选）
-                        <select
-                          aria-label="目标本地资料"
-                          className={field + ' mt-1'}
-                          value={resource}
-                          onChange={(event) => setResource(event.target.value)}
+                      >
+                        <legend className="text-sm font-medium text-foreground">
+                          协调员可选择的 Dot（最多两个，按所选顺序推进）
+                        </legend>
+                        <div className="flex flex-wrap gap-2.5 pt-1">
+                          {team?.bots.map((bot) => (
+                            <label
+                              key={bot.member_id}
+                              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface/60 px-3 py-1.5 text-sm transition-colors hover:bg-surface-hover"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={targets.includes(bot.member_id)}
+                                disabled={
+                                  !targets.includes(bot.member_id) &&
+                                  targets.length >= 2
+                                }
+                                onChange={(event) =>
+                                  setSelected((ids) =>
+                                    event.target.checked
+                                      ? [...ids, bot.member_id]
+                                      : ids.filter(
+                                          (id) => id !== bot.member_id,
+                                        ),
+                                  )
+                                }
+                              />
+                              <span>{bot.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                      <label className="block space-y-1.5 text-sm font-medium text-foreground">
+                        <span>完成条件（每行一项）</span>
+                        <textarea
+                          aria-label="目标完成条件"
+                          className={`${field} min-h-24 resize-y font-normal leading-relaxed`}
+                          placeholder="每行填写一条可核验的完成条件…"
+                          value={criteria}
+                          onChange={(event) => setCriteria(event.target.value)}
+                          required
+                          maxLength={4000}
                           disabled={busy || retry}
-                        >
-                          <option value="">不指定本地资料</option>
-                          {nodes
-                            .filter((node) => node.state === 'active')
-                            .flatMap((node) =>
-                              node.manifest.paths.map((path) => (
-                                <option
-                                  key={node.id + path}
-                                  value={JSON.stringify({
-                                    node_id: node.id,
-                                    path,
-                                  })}
-                                >
-                                  {node.name} · {node.manifest.root_label} /{' '}
-                                  {path}
-                                </option>
-                              )),
-                            )}
-                        </select>
+                        />
                       </label>
-                    )}
-                    {resource && (
-                      <p className="text-xs text-muted-foreground">
-                        声明资料不会授权访问。Bot
-                        请求读取时，你仍需单独批准；缺少实际读取回执时，目标不会自动完成。
-                      </p>
-                    )}
-                    <button
-                      className={button + ' bg-primary text-primary-foreground'}
-                      disabled={
-                        !verified ||
-                        busy ||
-                        (!retry &&
-                          (!objective.trim() ||
-                            !criteria.trim() ||
-                            !targets.length))
-                      }
-                    >
-                      {busy
-                        ? '正在确认委托…'
-                        : retry
-                          ? '使用原提交重试'
-                          : '交给 Dot 和团队'}
-                    </button>
+                      <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/70 bg-surface/50 px-3.5 py-3 text-sm leading-relaxed">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={automatic}
+                          onChange={(event) =>
+                            setAutomatic(event.target.checked)
+                          }
+                          disabled={busy || retry}
+                        />
+                        <span>
+                          批准的成果包含以上全部要点后自动完成；否则由我确认
+                        </span>
+                      </label>
+                      {deviceCapable && (
+                        <label className="block space-y-1.5 text-sm font-medium text-foreground">
+                          <span>必须检查的本地资料（可选）</span>
+                          <select
+                            aria-label="目标本地资料"
+                            className={`${field} h-11 font-normal`}
+                            value={resource}
+                            onChange={(event) =>
+                              setResource(event.target.value)
+                            }
+                            disabled={busy || retry}
+                          >
+                            <option value="">不指定本地资料</option>
+                            {nodes
+                              .filter((node) => node.state === 'active')
+                              .flatMap((node) =>
+                                node.manifest.paths.map((path) => (
+                                  <option
+                                    key={node.id + path}
+                                    value={JSON.stringify({
+                                      node_id: node.id,
+                                      path,
+                                    })}
+                                  >
+                                    {node.name} · {node.manifest.root_label} /{' '}
+                                    {path}
+                                  </option>
+                                )),
+                              )}
+                          </select>
+                        </label>
+                      )}
+                      {resource && (
+                        <p className="rounded-lg bg-muted/40 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
+                          声明资料不会授权访问。Bot
+                          请求读取时，你仍需单独批准；缺少实际读取回执时，目标不会自动完成。
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-border/70 bg-muted/20 px-6 py-4">
+                      <button
+                        type="button"
+                        className={button}
+                        disabled={busy}
+                        onClick={() => setComposeOpen(false)}
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="submit"
+                        className={`${button} border-transparent bg-primary text-primary-foreground hover:bg-primary/90`}
+                        disabled={
+                          !verified ||
+                          busy ||
+                          (!retry &&
+                            (!objective.trim() ||
+                              !criteria.trim() ||
+                              !targets.length))
+                        }
+                      >
+                        {busy
+                          ? '正在确认委托…'
+                          : retry
+                            ? '使用原提交重试'
+                            : '交给 Dot 和团队'}
+                      </button>
+                    </div>
                   </form>
                 </SheetContent>
               </Sheet>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                在群聊中为 Bot
-                配置范围与执行授权后，就可以在这里交代团队长期目标。
-                <Link to="/bot-groups" className="ml-1 underline">
-                  查看我的团队
+              <div className="flex flex-1 flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+                <span>
+                  在群聊中为 Bot 配置范围与执行授权后，就可以在这里交代团队长期目标。
+                </span>
+                <Link
+                  to="/bot-groups"
+                  className="shrink-0 rounded-lg border border-indigo-200 bg-white/85 px-3 py-1 text-xs font-medium text-indigo-700 transition-colors hover:bg-white dark:border-indigo-800/70 dark:bg-indigo-950/60 dark:text-indigo-300"
+                >
+                  查看我的团队 →
                 </Link>
-              </p>
+              </div>
             )}
             {!verified && (
               <p role="status" className="text-xs text-muted-foreground">
@@ -543,11 +583,11 @@ export function TeamHome({
                 </Link>
               ))
             ) : (
-              <p className="text-sm text-muted-foreground">
+              <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground shadow-card">
                 {looseWork.length
                   ? '任务状态来自当前团队记录。'
                   : '交代一项工作后，进度会显示在这里。'}
-              </p>
+              </div>
             )}
           </section>
         </>
@@ -557,9 +597,19 @@ export function TeamHome({
         aria-label="需要你处理"
         className="space-y-3"
       >
-        <h2 className="product-section-title">
-          需要你处理{' '}
-          <span className="ml-2">{view ? view.attention.length : ''}</span>
+        <h2 className="product-section-title flex items-center gap-2">
+          <span>需要你处理</span>
+          {view && (
+            <span
+              className={`rounded-full px-2 py-0.5 font-mono text-xs font-semibold ${
+                view.attention.length > 0
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                  : 'bg-surface text-muted-foreground'
+              }`}
+            >
+              {view.attention.length}
+            </span>
+          )}
         </h2>
         {view?.attention.length ? (
           view.attention.map((item) => (
@@ -572,11 +622,11 @@ export function TeamHome({
             />
           ))
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <div className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground shadow-card">
             {verified
               ? '目前没有待处理事项。'
               : '核对状态后显示审批与设备请求。'}
-          </p>
+          </div>
         )}
       </section>
       {!attentionOnly && !!view?.groups.length && (
@@ -770,6 +820,7 @@ function AttentionCard({
         <Sheet open={review} onOpenChange={setReview}>
           <SheetContent
             side={desktop ? 'right' : 'bottom'}
+            className="flex flex-col gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               requestAnimationFrame(() => {
@@ -778,28 +829,30 @@ function AttentionCard({
               });
             }}
           >
-            <SheetHeader>
-              <SheetTitle>设备权限</SheetTitle>
-              <SheetDescription>
+            <SheetHeader className="shrink-0 border-b border-border/70 px-6 py-5 pr-14">
+              <SheetTitle className="text-lg font-semibold">
+                设备权限
+              </SheetTitle>
+              <SheetDescription className="mt-1">
                 此授权仅适用于当前任务的一次只读操作。
               </SheetDescription>
             </SheetHeader>
-            <div className="space-y-3">
-              <p className="text-sm">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
+              <p className="text-sm leading-relaxed text-foreground">
                 允许此任务读取 {item.device.name} 的 {item.device.root_label} /{' '}
                 {item.device.path}
                 ？此授权仅用于原任务的这一次读取，不允许目录扫描或写入。
               </p>
-              <button
-                type="button"
-                className={button}
-                disabled={
-                  !verified || busy || item.device.deadline_at <= Date.now()
-                }
-                onClick={() => void approve()}
-              >
-                {busy ? '正在确认授权…' : '确认允许这次读取'}
-              </button>
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive"
+                >
+                  {error}
+                </p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-border/70 bg-muted/20 px-6 py-4">
               <button
                 type="button"
                 className={button}
@@ -807,7 +860,16 @@ function AttentionCard({
               >
                 稍后处理
               </button>
-              {error && <p role="alert">{error}</p>}
+              <button
+                type="button"
+                className={`${button} border-transparent bg-primary text-primary-foreground hover:bg-primary/90`}
+                disabled={
+                  !verified || busy || item.device.deadline_at <= Date.now()
+                }
+                onClick={() => void approve()}
+              >
+                {busy ? '正在确认授权…' : '确认允许这次读取'}
+              </button>
             </div>
           </SheetContent>
         </Sheet>

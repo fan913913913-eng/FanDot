@@ -260,7 +260,7 @@ test('send failures never replay an uncertain command', (t) => {
   assert.equal(h.sockets.length, 2);
   assert.equal(h.sockets[1].sent.length, 0);
 });
-test('visibility resumes a suspended page, cleanup removes lifecycle listeners', (t) => {
+test('visibility probes a suspended page and reconnects if pong times out, cleanup removes lifecycle listeners', (t) => {
   const h = harness(t);
   const win = new EventTarget();
   const doc = new EventTarget();
@@ -274,10 +274,57 @@ test('visibility resumes a suspended page, cleanup removes lifecycle listeners',
   now = 6000;
   doc.hidden = false;
   doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(h.sockets.length, 1);
+  assert.equal(JSON.parse(h.sockets[0].sent[0]).type, 'ping');
+  h.tick(2500);
   assert.equal(h.sockets.length, 2);
   cleanup();
   win.dispatchEvent(new Event('online'));
   assert.equal(h.sockets.length, 2);
+});
+test('visibility keeps healthy sockets intact when pong arrives before timeout', (t) => {
+  const h = harness(t);
+  const win = new EventTarget();
+  const doc = new EventTarget();
+  doc.hidden = false;
+  let now = 0;
+  let disconnected = 0;
+  h.manager.on('disconnected', () => disconnected++);
+  const cleanup = bindConnectionLifecycle(h.manager, win, doc, () => now);
+  h.manager.connect();
+  h.sockets[0].open();
+  doc.hidden = true;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  now = 6000;
+  doc.hidden = false;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(h.sockets.length, 1);
+  assert.equal(JSON.parse(h.sockets[0].sent[0]).type, 'ping');
+  h.sockets[0].message({ type: 'pong' });
+  h.tick(10000);
+  assert.equal(h.sockets.length, 1);
+  assert.equal(disconnected, 0);
+  assert.ok(h.manager.isConnected());
+  cleanup();
+});
+test('visibility reconnects immediately if socket already closed while hidden', (t) => {
+  const h = harness(t);
+  const win = new EventTarget();
+  const doc = new EventTarget();
+  doc.hidden = false;
+  let now = 0;
+  const cleanup = bindConnectionLifecycle(h.manager, win, doc, () => now);
+  h.manager.connect();
+  h.sockets[0].open();
+  doc.hidden = true;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  h.sockets[0].readyState = 3;
+  h.sockets[0].onclose({ code: 1006 });
+  now = 6000;
+  doc.hidden = false;
+  doc.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(h.sockets.length, 2);
+  cleanup();
 });
 test('BFCache pageshow reconnects but never revives a logged-out session', (t) => {
   const h = harness(t);

@@ -9,11 +9,14 @@ export interface WsEnvironment {
 
 type WsHandler = (data: any) => void;
 
+const PROBE_TIMEOUT_MS = 2500;
+
 export class WsManager {
   private ws: WebSocket | null = null;
   private handlers = new Map<string, Set<WsHandler>>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private openTimer: ReturnType<typeof setTimeout> | null = null;
+  private probeTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelay = 1000;
   private wanted = false;
   private readonly env: WsEnvironment;
@@ -42,6 +45,27 @@ export class WsManager {
     this.dropSocket();
     this.reconnectDelay = 1000;
     this.openSocket();
+  }
+
+  /**
+   * Probe an OPEN socket after returning from background before tearing it down.
+   * Healthy desktop/mobile sockets stay intact; half-open sockets fail over to
+   * reconnect once the pong timeout elapses (or immediately if send throws).
+   */
+  probe(timeoutMs = PROBE_TIMEOUT_MS): void {
+    if (!this.wanted || !this.env.isOnline()) return;
+    if (!this.isConnected()) {
+      this.reconnect();
+      return;
+    }
+    if (this.probeTimer) return;
+    const ws = this.ws!;
+    if (!this.send({ type: 'ping', ts: Date.now() })) return;
+    this.probeTimer = setTimeout(() => {
+      this.probeTimer = null;
+      if (this.ws !== ws || !this.wanted) return;
+      this.reconnect();
+    }, timeoutMs);
   }
 
   networkChanged(online: boolean): void {
@@ -119,7 +143,12 @@ export class WsManager {
       if (this.ws !== ws || !this.wanted) return;
       try {
         const data = JSON.parse(event.data);
-        if (data && typeof data.type === 'string') this.emit(data.type, data);
+        if (data && typeof data.type === 'string') {
+          if (data.type === 'pong') {
+            this.clearProbeTimer();
+          }
+          this.emit(data.type, data);
+        }
       } catch {
         // Malformed frames are not commands, and are never replayed.
       }
@@ -128,6 +157,7 @@ export class WsManager {
       if (this.ws !== ws) return;
       this.ws = null;
       this.clearOpenTimer();
+      this.clearProbeTimer();
       if (event.code === 1008 || event.code === 4001) {
         this.wanted = false;
         this.clearReconnect();
@@ -149,6 +179,7 @@ export class WsManager {
     const ws = this.ws;
     this.ws = null;
     this.clearOpenTimer();
+    this.clearProbeTimer();
     // Detach first: a delayed close/error from this socket must not affect
     // its replacement, or reconnect after explicit logout.
     if (ws) {
@@ -173,6 +204,11 @@ export class WsManager {
   private clearOpenTimer(): void {
     if (this.openTimer) clearTimeout(this.openTimer);
     this.openTimer = null;
+  }
+
+  private clearProbeTimer(): void {
+    if (this.probeTimer) clearTimeout(this.probeTimer);
+    this.probeTimer = null;
   }
 
   private scheduleReconnect(): void {
@@ -204,7 +240,11 @@ export function bindConnectionLifecycle(
     }
     const wasSuspended = hiddenAt !== null && now() - hiddenAt >= 5000;
     hiddenAt = null;
-    if (wasSuspended || !manager.isConnected()) manager.reconnect();
+    if (!manager.isConnected()) {
+      manager.reconnect();
+    } else if (wasSuspended) {
+      manager.probe();
+    }
   };
   const pageshow = (event: PageTransitionEvent) => {
     if (event.persisted) {

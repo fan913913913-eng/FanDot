@@ -18,8 +18,9 @@ import {
   ConversationNavigationTrigger,
   useQuickBot,
 } from '../components/agents/QuickBotDialog';
-import { Plus } from 'lucide-react';
+import { Plus, Users } from 'lucide-react';
 import { MentionComposer } from '../features/bot-groups/MentionComposer';
+import { extractMentionIds } from '../features/bot-groups/mention-composer';
 import { BotIdentityAvatar } from '../components/common/BotIdentityAvatar';
 import {
   botWorkAvatarState,
@@ -30,15 +31,26 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useProductContext } from '../components/layout/ContextPanel';
 import { Sheet } from '../components/ui/sheet';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
+import {
   ArrowLeft,
   ArrowUp,
+  Brain,
+  Check,
+  ChevronDown,
   RefreshCw,
   Settings,
   Settings2,
@@ -49,6 +61,7 @@ import { ConversationDock } from '../components/chat/ConversationDock';
 import { api } from '../api/client';
 import { wsManager } from '../api/ws';
 import { useAuthStore } from '../stores/auth';
+import { useAgentProfilesStore } from '../stores/agent-profiles';
 import { useGuidedMissionStore } from '../stores/guidedMission';
 import {
   GroupExecutions,
@@ -137,7 +150,17 @@ function GroupList() {
         返回我的 Dot
       </Link>
       <div className="flex items-center justify-between gap-3">
-        <h1 className="product-page-title">团队群聊</h1>
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
+            <Users className="size-5" />
+          </div>
+          <div>
+            <h1 className="product-page-title">团队群聊</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              和团队一起交代、推进和查看工作。
+            </p>
+          </div>
+        </div>
         <button
           type="button"
           className="product-action flex min-h-11 items-center gap-2"
@@ -155,26 +178,42 @@ function GroupList() {
           群聊
         </Link>
       </nav>
-      <p className="text-sm text-muted-foreground">
-        和团队一起交代、推进和查看工作。
-      </p>
       {error && <p role="alert">{error}</p>}
       <section aria-label="我的群聊" className="space-y-3">
         {items.map((group) => (
           <Link
             key={group.id}
             to={'/bot-groups/' + group.id}
-            className="product-list-row block hover:bg-surface-hover"
+            className="product-list-row flex items-center justify-between gap-3 hover:border-violet-300 dark:hover:border-violet-700"
           >
-            <h2 className="font-medium">{group.name}</h2>
-            <p className="text-xs text-muted-foreground">
-              {group.state === 'archived' ? '已归档' : '进行中'} ·{' '}
-              {group.message_count} 条消息
-            </p>
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-400">
+                <Users className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="truncate text-[15px] font-semibold text-foreground">
+                  {group.name}
+                </h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  <span className="font-mono">{group.message_count}</span> 条消息
+                </p>
+              </div>
+            </div>
+            <span
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                group.state === 'archived'
+                  ? 'bg-surface text-muted-foreground'
+                  : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+              }`}
+            >
+              {group.state === 'archived' ? '已归档' : '进行中'}
+            </span>
           </Link>
         ))}
         {!items.length && (
-          <p className="text-sm text-muted-foreground">暂无可访问的群聊。</p>
+          <div className="rounded-xl border border-border bg-card p-6 text-center shadow-card">
+            <p className="text-sm text-muted-foreground">暂无可访问的群聊。</p>
+          </div>
         )}
       </section>
       {creating && <CreateBotGroupForm />}
@@ -195,7 +234,104 @@ function GroupConversation({ id }: { id: string }) {
     stick = useRef(true),
     timelineHeight = useRef(0);
   const actor = useAuthStore((s) => s.user?.id);
+  const profiles = useAgentProfilesStore((s) => s.profiles);
+  const modelConfigs = useAgentProfilesStore((s) => s.modelConfigs);
+  const defaultModelConfigId = useAgentProfilesStore(
+    (s) => s.defaultModelConfigId,
+  );
+  const loadProfiles = useAgentProfilesStore((s) => s.loadProfiles);
+  const updateProfile = useAgentProfilesStore((s) => s.updateProfile);
+  const [thinkingSaving, setThinkingSaving] = useState(false);
+  useEffect(() => {
+    if (profiles.length === 0 || modelConfigs.length === 0) {
+      void loadProfiles();
+    }
+  }, [profiles.length, modelConfigs.length, loadProfiles]);
   const { snapshot, verified, refreshing, error, refresh } = useBotGroup(id);
+  const activeBotProfiles = useMemo(() => {
+    const botIds = new Set(
+      (snapshot?.members ?? [])
+        .filter((member) => member.kind === 'bot' && member.state === 'active')
+        .map((member) => member.subject_id),
+    );
+    const matched = profiles.filter((profile) => botIds.has(profile.id));
+    if (matched.length > 0) return matched;
+    const fallback = profiles.find(
+      (profile) =>
+        profile.owner_user_id === actor &&
+        profile.is_default &&
+        profile.status === 'active',
+    );
+    return fallback ? [fallback] : [];
+  }, [snapshot?.members, profiles, actor]);
+  const coordinatorProfile = useMemo(() => {
+    const coordId = snapshot?.discussion?.settings?.coordinator_profile_id;
+    return (
+      activeBotProfiles.find((p) => p.id === coordId) ?? activeBotProfiles[0]
+    );
+  }, [activeBotProfiles, snapshot?.discussion?.settings?.coordinator_profile_id]);
+  const teamModelInfo = useMemo(() => {
+    const entries = activeBotProfiles
+      .map((profile) => {
+        const configId = profile.model_config_id ?? defaultModelConfigId;
+        const config = modelConfigs.find((m) => m.id === configId);
+        const model = config?.anthropic_model || config?.name || '';
+        return { name: profile.name, model };
+      })
+      .filter((entry) => entry.model);
+    const uniqueModels = [...new Set(entries.map((e) => e.model))];
+    const defaultCfg = modelConfigs.find((m) => m.id === defaultModelConfigId);
+    const fallbackModel = defaultCfg?.anthropic_model || defaultCfg?.name || '';
+    const summary =
+      uniqueModels.length === 1
+        ? uniqueModels[0]
+        : uniqueModels.length > 1
+          ? `${uniqueModels[0]} 等 ${uniqueModels.length} 个模型`
+          : fallbackModel;
+    const tooltip =
+      entries.length > 0
+        ? entries.map((e) => `${e.name}：${e.model}`).join('\n')
+        : summary
+          ? `当前默认模型：${summary}`
+          : '';
+    return { summary, tooltip };
+  }, [activeBotProfiles, modelConfigs, defaultModelConfigId]);
+  const teamEffort =
+    coordinatorProfile?.effective_runtime_policy?.reasoning?.effort ??
+    coordinatorProfile?.runtime_policy?.reasoning?.effort ??
+    'inherit';
+  const editableBotProfiles = useMemo(
+    () => activeBotProfiles.filter((profile) => profile.owner_user_id === actor),
+    [activeBotProfiles, actor],
+  );
+  const handleSelectTeamThinkingEffort = useCallback(
+    async (nextEffort: 'off' | 'low' | 'medium' | 'high') => {
+      if (editableBotProfiles.length === 0 || thinkingSaving) return;
+      if (teamEffort === nextEffort) return;
+      setThinkingSaving(true);
+      try {
+        await Promise.all(
+          editableBotProfiles.map((profile) =>
+            updateProfile(profile.id, {
+              runtime_policy: { reasoning: { effort: nextEffort } },
+            }),
+          ),
+        );
+        const labels = {
+          off: '关闭思考',
+          low: '低',
+          medium: '中',
+          high: '高',
+        } as const;
+        toast.success(`已将团队思考强度调整为「${labels[nextEffort]}」`);
+      } catch {
+        toast.error('更新团队思考强度失败，请稍后重试');
+      } finally {
+        setThinkingSaving(false);
+      }
+    },
+    [editableBotProfiles, teamEffort, thinkingSaving, updateProfile],
+  );
   const command = useGroupCommand(id);
   const [enabled, setEnabled] = useState(false),
     [handoffsEnabled, setHandoffsEnabled] = useState(false),
@@ -272,12 +408,24 @@ function GroupConversation({ id }: { id: string }) {
   const pendingMessage =
     command.pending?.path === `/api/bot-groups/${id}/messages`;
   async function send() {
+    const availableMentionBots = (snapshot?.members ?? [])
+      .filter((member) => member.kind === 'bot' && member.available)
+      .map((member) => ({
+        id: member.subject_id,
+        name: member.display_name,
+      }));
+    const resolvedMentions = extractMentionIds(
+      draft,
+      mentions,
+      availableMentionBots,
+      8,
+    );
     const reply = await command.submit(
       `/api/bot-groups/${id}/messages`,
       'POST',
       {
         content: draft,
-        mentions,
+        mentions: resolvedMentions,
         ...(handoffsEnabled
           ? { dispatch: dispatch && snapshot?.membership.role === 'owner' }
           : {}),
@@ -328,17 +476,13 @@ function GroupConversation({ id }: { id: string }) {
     setDraft(consumed.text);
     // Match @DisplayName tokens in the prefill against real group bot members
     // so structured mention dispatch works immediately when the user sends.
-    const availableBots = snapshot.members.filter(
-      (member) => member.kind === 'bot' && member.available,
-    );
-    const matchedIds: string[] = [];
-    for (const bot of availableBots) {
-      if (matchedIds.length >= 2) break;
-      if (consumed.text.includes(`@${bot.display_name}`)) {
-        matchedIds.push(bot.subject_id);
-      }
-    }
-    setMentions(matchedIds);
+    const availableBots = snapshot.members
+      .filter((member) => member.kind === 'bot' && member.available)
+      .map((member) => ({
+        id: member.subject_id,
+        name: member.display_name,
+      }));
+    setMentions(extractMentionIds(consumed.text, [], availableBots, 8));
     requestAnimationFrame(() => {
       const el = document.querySelector<HTMLTextAreaElement>(
         '.group-message-input',
@@ -558,9 +702,19 @@ function GroupConversation({ id }: { id: string }) {
           </Link>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-medium">
-            {snapshot?.group.name ?? '群聊'}
-          </h1>
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="truncate text-base font-semibold">
+              {snapshot?.group.name ?? '群聊'}
+            </h1>
+            {teamModelInfo.summary && (
+              <span
+                className="hidden min-w-0 max-w-[180px] shrink-0 items-center truncate rounded-full border border-border/80 bg-surface px-2.5 py-0.5 text-[11px] text-muted-foreground sm:inline-flex"
+                title={teamModelInfo.tooltip}
+              >
+                <span className="truncate">{teamModelInfo.summary}</span>
+              </span>
+            )}
+          </div>
           <p className="truncate text-xs text-muted-foreground">
             {snapshot?.members
               .filter(
@@ -842,6 +996,7 @@ function GroupConversation({ id }: { id: string }) {
                 }}
               />
               <button
+                data-guide-anchor="group-send-button"
                 className="group-send"
                 aria-label="发送群聊消息"
                 disabled={!writable || !draft.trim()}
@@ -849,6 +1004,83 @@ function GroupConversation({ id }: { id: string }) {
                 <ArrowUp size={19} />
               </button>
             </form>
+            {(editableBotProfiles.length > 0 || teamModelInfo.summary) && (
+              <div className="flex flex-wrap items-center gap-2 px-1 pt-1.5">
+                {editableBotProfiles.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        disabled={thinkingSaving}
+                        aria-label="选择团队思考强度"
+                        title="调整当前群聊中我方 Dot 的思考强度（关 / 低 / 中 / 高）"
+                        className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer ${
+                          teamEffort !== 'off' && teamEffort !== 'inherit'
+                            ? 'border-violet-300/80 bg-violet-50 font-medium text-violet-700 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-300'
+                            : 'border-border bg-background text-muted-foreground hover:bg-surface-hover hover:text-foreground'
+                        }`}
+                      >
+                        <Brain className="size-3.5 shrink-0" />
+                        <span>
+                          {teamEffort === 'off' || teamEffort === 'inherit'
+                            ? '思考 · 关'
+                            : teamEffort === 'low'
+                              ? '思考 · 低'
+                              : teamEffort === 'high' ||
+                                  teamEffort === 'xhigh' ||
+                                  teamEffort === 'max'
+                                ? '思考 · 高'
+                                : '思考 · 中'}
+                        </span>
+                        <ChevronDown className="size-3 shrink-0 opacity-70" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      side="top"
+                      align="start"
+                      className="w-36"
+                    >
+                      {(
+                        [
+                          ['off', '关闭思考'],
+                          ['low', '低 (low)'],
+                          ['medium', '中 (medium)'],
+                          ['high', '高 (high)'],
+                        ] as const
+                      ).map(([value, label]) => {
+                        const selected =
+                          value === 'off'
+                            ? teamEffort === 'off' ||
+                              teamEffort === 'inherit'
+                            : teamEffort === value;
+                        return (
+                          <DropdownMenuItem
+                            key={value}
+                            onSelect={() =>
+                              void handleSelectTeamThinkingEffort(value)
+                            }
+                            className="flex items-center justify-between text-xs cursor-pointer"
+                          >
+                            <span>{label}</span>
+                            {selected && (
+                              <Check className="size-3.5 text-primary" />
+                            )}
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                {teamModelInfo.summary && (
+                  <span
+                    className="inline-flex min-w-0 max-w-[220px] items-center truncate rounded-full border border-border/80 bg-surface px-2.5 py-1 text-[11px] text-muted-foreground"
+                    title={teamModelInfo.tooltip}
+                  >
+                    <span className="truncate">{teamModelInfo.summary}</span>
+                  </span>
+                )}
+              </div>
+            )}
           </ConversationDock>
           <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
             <GroupSettingsSheet side={desktop ? 'right' : 'bottom'}>

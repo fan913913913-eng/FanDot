@@ -9,6 +9,77 @@ const REDUNDANT_COMPLETION_PREAMBLE =
 const BACKGROUND_RUNNING_MARKER =
   />\s*⏳\s*\d+\s*个后台任务运行中，完成后将继续汇总\s*$/u;
 
+export interface PresentedGoalStep {
+  objective: string;
+  nextAction: string;
+  completionCriteria: string[];
+  budgetRemainingRuns?: number;
+  previousResultsCount: number;
+}
+
+/**
+ * Parse internal scheduler `personal_goal_step` JSON prompts into structured
+ * human-readable fields so users never see raw protocol metadata in chat.
+ */
+export function parsePersonalGoalStepMessage(
+  content: string,
+): PresentedGoalStep | null {
+  const trimmed = content.trim();
+  if (!trimmed.startsWith('{') || !trimmed.includes('"personal_goal_step"')) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      kind?: unknown;
+      context?: {
+        objective?: unknown;
+        next_action?: unknown;
+        completion_criteria?: unknown;
+        budget_remaining_runs?: unknown;
+        previous_results?: unknown;
+      };
+    };
+    if (parsed?.kind !== 'personal_goal_step' || !parsed.context) {
+      return null;
+    }
+    const ctx = parsed.context;
+    const objective =
+      typeof ctx.objective === 'string' ? ctx.objective.trim() : '';
+    if (!objective) return null;
+    const nextAction =
+      typeof ctx.next_action === 'string' ? ctx.next_action.trim() : '';
+    const completionCriteria = Array.isArray(ctx.completion_criteria)
+      ? ctx.completion_criteria
+          .filter(
+            (item): item is string =>
+              typeof item === 'string' && item.trim().length > 0,
+          )
+          .map((item) =>
+            item.startsWith('artifact_contains:')
+              ? `成果应包含：${item.slice('artifact_contains:'.length)}`
+              : item.trim(),
+          )
+      : [];
+    const budgetRemainingRuns =
+      typeof ctx.budget_remaining_runs === 'number' &&
+      Number.isFinite(ctx.budget_remaining_runs)
+        ? ctx.budget_remaining_runs
+        : undefined;
+    const previousResultsCount = Array.isArray(ctx.previous_results)
+      ? ctx.previous_results.length
+      : 0;
+    return {
+      objective,
+      nextAction,
+      completionCriteria,
+      budgetRemainingRuns,
+      previousResultsCount,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** The live Workflow card replaces this temporary prose acknowledgement. */
 export function isHeldBackgroundAcknowledgement(content: string): boolean {
   return BACKGROUND_RUNNING_MARKER.test(content.trimEnd());
@@ -22,6 +93,23 @@ export function isHeldBackgroundAcknowledgement(content: string): boolean {
 export function getPresentedMessageContent(
   message: Pick<Message, 'content' | 'source_kind' | 'finalization_reason'>,
 ): string {
+  const goalStep = parsePersonalGoalStepMessage(message.content);
+  if (goalStep) {
+    const lines = [
+      `目标推进 · 第 ${goalStep.previousResultsCount + 1} 轮`,
+      `目标：${goalStep.objective}`,
+    ];
+    if (goalStep.nextAction) {
+      lines.push(`本轮行动：${goalStep.nextAction}`);
+    }
+    if (goalStep.completionCriteria.length > 0) {
+      lines.push(
+        '完成条件：',
+        ...goalStep.completionCriteria.map((c, i) => `${i + 1}. ${c}`),
+      );
+    }
+    return lines.join('\n');
+  }
   const cleanCompletedContent = (content: string) =>
     content
       .replace(LEGACY_HELD_PREFIX, '')

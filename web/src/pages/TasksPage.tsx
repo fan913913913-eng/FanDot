@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AttentionRuns } from './AttentionRuns';
-import { Clock, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Clock, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { TaskCard } from '../components/tasks/TaskCard';
 import { CreateTaskForm } from '../components/tasks/CreateTaskForm';
 import { useTasksStore, type ScheduledTask } from '../stores/tasks';
@@ -29,6 +29,7 @@ function taskTitle(task: ScheduledTask): string {
 }
 
 export function TasksPage() {
+  const navigate = useNavigate();
   const {
     tasks,
     loading,
@@ -416,6 +417,16 @@ export function TasksPage() {
   return (
     <div className="min-h-full bg-background">
       <div className="mx-auto max-w-6xl p-4 sm:p-6">
+        <div className="mb-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/goals')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-medium text-muted-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-surface-hover hover:text-foreground cursor-pointer"
+          >
+            <ArrowLeft className="size-4" />
+            返回我的工作
+          </button>
+        </div>
         <div data-guide-anchor="tasks-content">
           <PageHeader
             title="定时任务管理"
@@ -434,6 +445,60 @@ export function TasksPage() {
               </div>
             }
           />
+        </div>
+
+        <div
+          aria-label="定时任务概览"
+          className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4"
+        >
+          {[
+            {
+              label: '已启用',
+              value: enabledTasks.length,
+              dot: 'bg-blue-500',
+              topBar: 'border-t-2 border-t-blue-500',
+              accent: 'text-blue-700 dark:text-blue-400',
+            },
+            {
+              label: '执行中',
+              value: liveRunCount,
+              dot: 'bg-teal-500',
+              topBar: 'border-t-2 border-t-teal-500',
+              accent: 'text-teal-700 dark:text-teal-400',
+            },
+            {
+              label: '已暂停',
+              value: pausedTasks.length,
+              dot: 'bg-amber-500',
+              topBar: 'border-t-2 border-t-amber-500',
+              accent:
+                pausedTasks.length > 0
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-foreground',
+            },
+            {
+              label: '回收站',
+              value: deletedTasks.length,
+              dot: 'bg-slate-400',
+              topBar: 'border-t-2 border-t-slate-400',
+              accent: 'text-muted-foreground',
+            },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className={`rounded-xl border border-border bg-card px-4 py-3 shadow-card ${stat.topBar}`}
+            >
+              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <span className={`h-2 w-2 rounded-full ${stat.dot}`} />
+                {stat.label}
+              </span>
+              <span
+                className={`mt-1.5 block font-mono text-2xl font-semibold tabular-nums ${stat.accent}`}
+              >
+                {stat.value}
+              </span>
+            </div>
+          ))}
         </div>
 
         {error && (

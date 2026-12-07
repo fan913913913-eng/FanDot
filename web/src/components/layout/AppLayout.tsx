@@ -28,6 +28,7 @@ import {
   SettingsDrawerProvider,
   SettingsDrawerTrigger,
 } from './SettingsDrawer';
+import { QuickCommandPalette } from './QuickCommandPalette';
 
 export function AppLayout() {
   const location = useLocation();
@@ -225,7 +226,11 @@ export function AppLayout() {
                 !location.pathname.startsWith('/settings') && (
                   <header className="product-mobile-header">
                     <ConversationNavigationTrigger />
-                    <Link to={BOT_FIRST_HOME_ENABLED ? '/bots' : '/chat'}>
+                    <Link
+                      to={
+                        BOT_FIRST_HOME_ENABLED ? '/bots?new=1' : '/chat?new=1'
+                      }
+                    >
                       {productAppName(appearance?.appName)}
                     </Link>
                     <SettingsDrawerTrigger />
@@ -233,6 +238,7 @@ export function AppLayout() {
                 )}
               <ConnectionBanner />
               <GuidedCoachmark />
+              <QuickCommandPalette />
               <PocketPanel />
               <main
                 id="main-content"

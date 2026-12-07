@@ -95,22 +95,35 @@ export function DurableQueue({
     !['active', 'waiting_for_approval', 'waiting_for_receipt'].includes(
       snapshot.executionState,
     );
+  const hasVisibleContent = Boolean(
+    (live?.busy && live.taskId) || error || pending || live?.queue.length,
+  );
+  if (!hasVisibleContent) return null;
   return (
-    <section aria-label="服务端待执行输入" className="space-y-2">
+    <section
+      aria-label="服务端待执行输入"
+      className="shrink-0 space-y-2 border-b bg-surface/60 px-4 py-2"
+    >
       {live?.busy && live.taskId && (
-        <button
-          className="min-h-11 rounded-lg border px-3"
-          disabled={inactive || busy || !!pending || journalError}
-          onClick={() =>
-            submit({
-              action: 'abort',
-              taskId: live.taskId!,
-              expectedQueueDigest: live.queueDigest,
-            })
-          }
-        >
-          中止当前执行
-        </button>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-muted-foreground">
+            后台任务正在推进中…
+          </span>
+          <button
+            type="button"
+            className="min-h-8 cursor-pointer rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-50"
+            disabled={inactive || busy || !!pending || journalError}
+            onClick={() =>
+              submit({
+                action: 'abort',
+                taskId: live.taskId!,
+                expectedQueueDigest: live.queueDigest,
+              })
+            }
+          >
+            中止当前执行
+          </button>
+        </div>
       )}
       {error && (
         <p role="status" className="text-sm">

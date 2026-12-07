@@ -237,13 +237,34 @@ export function createProductModels(
       'Session model/workspace/capability identity changed; recovery is blocked',
     );
   const id = 'miniclaw-configured';
+  const lowerBaseUrl = selected.baseUrl.toLowerCase();
+  const isDeepSeekEndpoint = lowerBaseUrl.includes('deepseek.com');
+  const isZaiEndpoint =
+    lowerBaseUrl.includes('api.z.ai') ||
+    lowerBaseUrl.includes('open.bigmodel.cn');
+  const isDashScopeEndpoint =
+    lowerBaseUrl.includes('dashscope') ||
+    lowerBaseUrl.includes('aliyuncs.com');
+  const supportsExplicitThinkingOff =
+    selected.api === 'openai-completions' &&
+    (isDeepSeekEndpoint || isZaiEndpoint || isDashScopeEndpoint);
+  const openAICompat = supportsExplicitThinkingOff
+    ? {
+        requiresReasoningContentOnAssistantMessages: false,
+        ...(isDashScopeEndpoint ? { thinkingFormat: 'qwen' as const } : {}),
+      }
+    : undefined;
   const common = {
     id: selected.modelId,
     name: selected.modelId,
     provider: id,
     baseUrl: selected.baseUrl,
     headers: opencodeSessionHeaders(selected.baseUrl, runtime.session_id),
-    reasoning: false,
+    // pi-durable defaults thinkingLevel to "off", and pi-ai only sends
+    // explicit thinking params (DeepSeek/Z.ai `thinking`, DashScope `enable_thinking`,
+    // Anthropic extended thinking) when `model.reasoning` is true.
+    reasoning:
+      supportsExplicitThinkingOff || selected.api === 'anthropic-messages',
     input: (selected.visionInput ? ['text', 'image'] : ['text']) as (
       | 'text'
       | 'image'
@@ -280,7 +301,13 @@ export function createProductModels(
         name: 'MiniClaw configured model',
         baseUrl: selected.baseUrl,
         auth,
-        models: [{ ...common, api: 'openai-completions' }],
+        models: [
+          {
+            ...common,
+            api: 'openai-completions',
+            ...(openAICompat ? { compat: openAICompat } : {}),
+          },
+        ],
         api: meteredModelApi(
           openAICompletionsApi(),
           authorize,

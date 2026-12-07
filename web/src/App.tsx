@@ -14,6 +14,7 @@ import { SetupProvidersPage } from './pages/SetupProvidersPage';
 import { SetupChannelsPage } from './pages/SetupChannelsPage';
 import { AuthGuard } from './components/auth/AuthGuard';
 import { AppLayout } from './components/layout/AppLayout';
+import { AdvancedLayout } from './components/layout/AdvancedLayout';
 import { APP_BASE, shouldUseHashRouter } from './utils/url';
 import { BOT_FIRST_HOME_ENABLED } from './utils/bot-first';
 import { shouldPreloadChatRoute } from './utils/chat-route-preload';
@@ -178,22 +179,56 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
-      <Route
-        path="/agent-profiles"
-        element={
-          <Suspense fallback={<AgentProfilesRouteFallback />}>
-            <AgentProfilesPage />
-          </Suspense>
-        }
-      />
-      <Route
-        path="/tasks"
-        element={
-          <Suspense fallback={null}>
-            <TasksPage />
-          </Suspense>
-        }
-      />
+      <Route element={<AdvancedLayout />}>
+        <Route
+          path="/agent-profiles"
+          element={
+            <Suspense fallback={<AgentProfilesRouteFallback />}>
+              <AgentProfilesPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/tasks"
+          element={
+            <Suspense fallback={null}>
+              <TasksPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/usage"
+          element={
+            <Suspense fallback={<UsageRouteFallback />}>
+              <UsagePage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/billing"
+          element={
+            <Suspense fallback={null}>
+              <BillingPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/memory"
+          element={
+            <Suspense fallback={null}>
+              <MemoryPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/capabilities/:section?"
+          element={
+            <Suspense fallback={null}>
+              <CapabilitiesPage />
+            </Suspense>
+          }
+        />
+      </Route>
       <Route
         path="/goals"
         element={
@@ -210,38 +245,6 @@ const appRoutes = createRoutesFromElements(
               <MonitorPage />
             </Suspense>
           </AuthGuard>
-        }
-      />
-      <Route
-        path="/usage"
-        element={
-          <Suspense fallback={<UsageRouteFallback />}>
-            <UsagePage />
-          </Suspense>
-        }
-      />
-      <Route
-        path="/billing"
-        element={
-          <Suspense fallback={null}>
-            <BillingPage />
-          </Suspense>
-        }
-      />
-      <Route
-        path="/memory"
-        element={
-          <Suspense fallback={null}>
-            <MemoryPage />
-          </Suspense>
-        }
-      />
-      <Route
-        path="/capabilities/:section?"
-        element={
-          <Suspense fallback={null}>
-            <CapabilitiesPage />
-          </Suspense>
         }
       />
       <Route

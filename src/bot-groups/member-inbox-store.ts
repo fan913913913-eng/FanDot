@@ -756,6 +756,16 @@ function appendMemberMessage(
       .prepare('SELECT last_seq FROM bot_groups WHERE id=?')
       .get(run.group_id) as { last_seq: number }
   ).last_seq;
+  const cleanContent = content
+    .replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi, '')
+    .replace(/<function_calls>[\s\S]*?(?:<\/function_calls>|$)/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const authorDisplayName = ['Miniclaw', 'MiniClaw', 'OpenDot'].includes(
+    name.trim(),
+  )
+    ? '米饭'
+    : name;
   db()
     .prepare(
       "INSERT INTO bot_group_messages(id,group_id,seq,kind,author_kind,author_id,author_name,content,mentions,source,created_at) VALUES(?,?,?,'system_event','bot',?,?,?,'[]',?,?)",
@@ -765,8 +775,8 @@ function appendMemberMessage(
       run.group_id,
       seq,
       profile,
-      name,
-      content,
+      authorDisplayName,
+      cleanContent || '已完成回复',
       JSON.stringify({
         run_id: run.id,
         execution_contract: 'member-inbox-v1',

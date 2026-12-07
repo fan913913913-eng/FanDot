@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Monitor } from 'lucide-react';
 import { api, apiFetch } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SettingsCard as Section } from './SettingsCard';
 
 type Paths = { available: boolean; kimiInstalled: boolean; command: string; loader: string | null; desktop: string; computer: string; browser: string };
 type Device = { id: string; manifest: { capability: string; servers?: { server_id: string }[] } };
@@ -115,10 +117,9 @@ export function LocalDeviceSetup({ onCreated, beforeConnect }: { onCreated: () =
       onCreated();
     } finally { setBusy(false); }
   }
-  if (!paths) return <p className="text-sm">正在检查本机节点环境…</p>;
-  if (!paths.available) return <p className="text-sm text-muted-foreground">本机向导需要 macOS 上可用的 FanDot 设备节点运行环境；其他设备请使用本地节点配置。</p>;
-  return <section className="space-y-3 rounded-xl border border-border p-4">
-    <h2 className="font-semibold">连接本机电脑操作</h2>
+  if (!paths) return <Section icon={Monitor} tone="blue" title="连接本机电脑操作"><p className="text-sm text-muted-foreground">正在检查本机节点环境…</p></Section>;
+  if (!paths.available) return <Section icon={Monitor} tone="blue" title="连接本机电脑操作"><p className="text-sm text-muted-foreground">本机向导需要 macOS 上可用的 FanDot 设备节点运行环境；其他设备请使用本地节点配置。</p></Section>;
+  return <Section icon={Monitor} tone="blue" title="连接本机电脑操作" desc="配置本机 KimiCU 或 WebBridge 节点以在对话中受控调用">
     <label className="block text-sm">连接方式<select className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3" value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}><option value="computer">电脑操作（自动选择窗口）</option><option value="kimicu">指定窗口（高级）</option><option value="webbridge">WebBridge 页面读取</option></select></label>
     {kind === 'computer' ? <div className="space-y-2"><p className="text-sm text-muted-foreground">连接后，Dot 可以发现窗口并请求操作授权。请确保 KimiCU 已安装，并在 macOS 中授予其辅助功能权限。</p><Button type="button" variant="outline" onClick={() => { void api.post('/api/local-device-setup/permissions', { permission: 'accessibility' }).catch(() => setError('无法打开系统设置，请手动打开隐私与安全性 → 辅助功能。')); }}>打开 macOS 辅助功能设置</Button></div> : kind === 'kimicu' ? <>
       <Button type="button" variant="outline" disabled={loadingWindows} onClick={() => void listWindows()}>{loadingWindows ? '正在读取窗口…' : '选择本机窗口'}</Button>
@@ -144,5 +145,5 @@ export function LocalDeviceSetup({ onCreated, beforeConnect }: { onCreated: () =
     {notice && <p role="status" className="text-sm">{notice}</p>}
     {(kind === 'computer' || kind === 'kimicu') && !paths.kimiInstalled && <p role="alert" className="text-sm text-destructive">未找到 KimiCU，请先在本机安装并打开它。</p>}
     <Button disabled={busy || ((kind === 'computer' || kind === 'kimicu') && !paths.kimiInstalled)} onClick={() => void connect()}>{busy ? '正在连接…' : kind === 'computer' ? '启用电脑操作' : '创建并连接本机节点'}</Button>
-  </section>;
+  </Section>;
 }

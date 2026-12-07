@@ -509,7 +509,7 @@ export function admitGroupMessageHandoffs(
         throw new BotGroupError('GOAL_TEAM_STEP_BINDING_CONFLICT');
       assertGoalTeamHandoff(goalStep.handoff_id, goalStep.goal_id);
     }
-    if (!targets.length || targets.length > 2)
+    if (!targets.length || targets.length > 8)
       throw new BotGroupError('BOT_HANDOFF_FANOUT_LIMIT', 400);
     const parent = parentId ? getBotHandoff(parentId) : undefined;
     if (
@@ -1341,6 +1341,16 @@ export function publishBotHandoffResult(id: string) {
       truncated: text.content.length > 16000,
       empty_output: !text.content,
     };
+    const cleanContent = text.content
+      .replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi, '')
+      .replace(/<function_calls>[\s\S]*?(?:<\/function_calls>|$)/gi, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    const authorDisplayName = ['Miniclaw', 'MiniClaw', 'OpenDot'].includes(
+      name.name.trim(),
+    )
+      ? '米饭'
+      : name.name;
     db()
       .prepare(
         "INSERT INTO bot_group_messages(id,group_id,seq,kind,author_kind,author_id,author_name,content,mentions,source,created_at) VALUES(?,?,?,'system_event','bot',?,?,?,'[]',?,?)",
@@ -1350,8 +1360,8 @@ export function publishBotHandoffResult(id: string) {
         row.group_id,
         group.last_seq,
         row.target_bot_id,
-        name.name,
-        text.content.slice(0, 16000) || 'Bot 已完成此次执行（无文本输出）',
+        authorDisplayName,
+        cleanContent.slice(0, 16000) || 'Bot 已完成此次执行（无文本输出）',
         JSON.stringify(provenance),
         now,
       );
@@ -1530,7 +1540,7 @@ export function fenceBlockedBotHandoff(sessionId: string) {
       .get(row.group_id) as { last_seq: number };
     db()
       .prepare(
-        "INSERT INTO bot_group_messages(id,group_id,seq,kind,author_kind,author_id,author_name,content,mentions,source,created_at) VALUES(?,?,?,'system_event','system','miniclaw-runtime','MiniClaw','Bot 任务已停止，需要核对授权或检查点','[]',?,?)",
+        "INSERT INTO bot_group_messages(id,group_id,seq,kind,author_kind,author_id,author_name,content,mentions,source,created_at) VALUES(?,?,?,'system_event','system','miniclaw-runtime','米饭','Bot 任务已停止，需要核对授权或检查点','[]',?,?)",
       )
       .run(
         id,
@@ -1704,7 +1714,7 @@ export function finishStoppedBotHandoffCancellation(id: string) {
       .get(row.group_id) as { last_seq: number };
     db()
       .prepare(
-        "INSERT INTO bot_group_messages(id,group_id,seq,kind,author_kind,author_id,author_name,content,mentions,source,created_at) VALUES(?,?,?,'system_event','system','miniclaw-runtime','MiniClaw',?,'[]',?,?)",
+        "INSERT INTO bot_group_messages(id,group_id,seq,kind,author_kind,author_id,author_name,content,mentions,source,created_at) VALUES(?,?,?,'system_event','system','miniclaw-runtime','米饭',?,'[]',?,?)",
       )
       .run(
         messageId,

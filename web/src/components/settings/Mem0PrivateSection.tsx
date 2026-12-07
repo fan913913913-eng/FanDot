@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
+import { Brain, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { SettingsCard as Section } from './SettingsCard';
 
 type Policy = {
   enabled: boolean;
@@ -98,23 +101,39 @@ export function Mem0PrivateSection() {
   }
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <p className="text-sm leading-6 text-muted-foreground">
+    <div className="space-y-5">
+      <div className="rounded-xl border border-violet-200/80 bg-violet-50/45 px-4 py-3 text-sm leading-6 text-foreground/85 dark:border-violet-900/60 dark:bg-violet-950/25">
         Mem0 用于 Dot 私聊的跨会话记忆。Node Durable 和 Coding
         私聊可按设置召回并写入；只有你逐个开启的 Dot
         会读取或发送内容。群聊、消息渠道和云端执行不会使用这里的私人记忆。
-      </p>
-      <section className="rounded-xl border border-border p-4 sm:p-5">
-        <h2 className="font-semibold">Mem0 Platform 连接</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {settings === null
+      </div>
+      <Section
+        icon={KeyRound}
+        tone="violet"
+        title="Mem0 Platform 连接"
+        desc={
+          settings === null
             ? '正在读取连接状态…'
             : settings.credentialConfigured
               ? '已配置 API Key。密钥只保存在宿主机加密存储中，页面不会回显。'
-              : '尚未配置 API Key；所有 Dot 均不会向 Mem0 发起请求。'}
-        </p>
+              : '尚未配置 API Key；所有 Dot 均不会向 Mem0 发起请求。'
+        }
+        action={
+          settings !== null && (
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                settings.credentialConfigured
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                  : 'bg-surface-2 text-muted-foreground'
+              }`}
+            >
+              {settings.credentialConfigured ? '已配置' : '未配置'}
+            </span>
+          )
+        }
+      >
         <form
-          className="mt-4 flex flex-col gap-3 sm:flex-row"
+          className="flex flex-col gap-3 sm:flex-row"
           onSubmit={(event) => {
             event.preventDefault();
             void saveKey();
@@ -132,7 +151,7 @@ export function Mem0PrivateSection() {
             value={apiKey}
             onChange={(event) => setApiKey(event.target.value)}
             disabled={busy !== null || !settings}
-            className="min-h-11 flex-1"
+            className="min-h-11 flex-1 bg-background"
           />
           <Button
             type="submit"
@@ -151,9 +170,13 @@ export function Mem0PrivateSection() {
             </Button>
           )}
         </form>
-      </section>
-      <section className="space-y-3">
-        <h2 className="font-semibold">每个 Dot 单独授权</h2>
+      </Section>
+      <Section
+        icon={Brain}
+        tone="violet"
+        title="每个 Dot 单独授权"
+        desc="逐个控制哪些 Dot 在私聊中允许召回或提取私人记忆"
+      >
         {loadError && (
           <div
             role="alert"
@@ -172,15 +195,17 @@ export function Mem0PrivateSection() {
         {!settings && !loadError && (
           <p className="text-sm text-muted-foreground">正在读取设置…</p>
         )}
-        {settings?.dots.map((dot) => (
-          <DotPolicyCard
-            key={`${dot.id}:${dot.policy.version}`}
-            dot={dot}
-            disabled={busy !== null}
-            onSave={(policy) => void savePolicy(dot, policy)}
-          />
-        ))}
-      </section>
+        <div className="space-y-3">
+          {settings?.dots.map((dot) => (
+            <DotPolicyCard
+              key={`${dot.id}:${dot.policy.version}`}
+              dot={dot}
+              disabled={busy !== null}
+              onSave={(policy) => void savePolicy(dot, policy)}
+            />
+          ))}
+        </div>
+      </Section>
     </div>
   );
 }
@@ -200,47 +225,53 @@ function DotPolicyCard({
     policy.recallEnabled !== dot.policy.recallEnabled ||
     policy.captureEnabled !== dot.policy.captureEnabled;
   return (
-    <div className="rounded-xl border border-border p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-medium">{dot.name}</h3>
-        <Button disabled={!changed || disabled} onClick={() => onSave(policy)}>
+    <div className="rounded-xl border border-border bg-background p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+        <h4 className="text-sm font-semibold text-foreground">{dot.name}</h4>
+        <Button
+          size="sm"
+          disabled={!changed || disabled}
+          onClick={() => onSave(policy)}
+        >
           保存
         </Button>
       </div>
-      <div className="mt-3 space-y-2 text-sm">
-        <label className="flex min-h-11 cursor-pointer items-center gap-3">
-          <input
-            type="checkbox"
+      <div className="mt-3 divide-y divide-border/60 text-sm">
+        <div className="flex min-h-11 items-center justify-between gap-4 py-2">
+          <span className="text-foreground">启用这个 Dot 的 Mem0 记忆</span>
+          <Switch
+            aria-label={`启用 ${dot.name} 的 Mem0 记忆`}
             checked={policy.enabled}
             disabled={disabled}
-            onChange={(event) =>
-              setPolicy({ ...policy, enabled: event.target.checked })
+            onCheckedChange={(checked) =>
+              setPolicy({ ...policy, enabled: checked })
             }
           />
-          启用这个 Dot 的 Mem0 记忆
-        </label>
-        <label className="flex min-h-11 cursor-pointer items-center gap-3">
-          <input
-            type="checkbox"
+        </div>
+        <div className="flex min-h-11 items-center justify-between gap-4 py-2">
+          <span className="text-foreground">在私聊开始前搜索已有记忆</span>
+          <Switch
+            aria-label={`${dot.name} 在私聊开始前搜索已有记忆`}
             checked={policy.recallEnabled}
             disabled={disabled}
-            onChange={(event) =>
-              setPolicy({ ...policy, recallEnabled: event.target.checked })
+            onCheckedChange={(checked) =>
+              setPolicy({ ...policy, recallEnabled: checked })
             }
           />
-          在私聊开始前搜索已有记忆
-        </label>
-        <label className="flex min-h-11 cursor-pointer items-center gap-3">
-          <input
-            type="checkbox"
+        </div>
+        <div className="flex min-h-11 items-center justify-between gap-4 py-2">
+          <span className="text-foreground">
+            私聊回答完成后，将本轮消息发送给 Mem0 提取记忆
+          </span>
+          <Switch
+            aria-label={`${dot.name} 私聊回答完成后发送给 Mem0 提取记忆`}
             checked={policy.captureEnabled}
             disabled={disabled}
-            onChange={(event) =>
-              setPolicy({ ...policy, captureEnabled: event.target.checked })
+            onCheckedChange={(checked) =>
+              setPolicy({ ...policy, captureEnabled: checked })
             }
           />
-          私聊回答完成后，将本轮消息发送给 Mem0 提取记忆
-        </label>
+        </div>
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Ellipsis,
   ImageDown,
+  Target,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
@@ -26,7 +27,10 @@ import { mediumTap } from '../../hooks/useHaptic';
 import { useDisplayMode } from '../../hooks/useDisplayMode';
 import { formatThinkingDuration } from '../../utils/thinking-duration';
 import { resolveAgentDisplayIdentity } from '../../utils/agent-identity';
-import { getPresentedMessageContent } from '../../lib/message-presentation';
+import {
+  getPresentedMessageContent,
+  parsePersonalGoalStepMessage,
+} from '../../lib/message-presentation';
 import { getMessageDisplayTimestamp } from '../../lib/message-timeline';
 import {
   getAuthoritativeTokenBreakdown,
@@ -260,6 +264,9 @@ export const MessageBubble = memo(
     });
     const { mode: displayMode } = useDisplayMode();
     const isUser = !message.is_from_me;
+    const goalStep = isUser
+      ? parsePersonalGoalStepMessage(message.content)
+      : null;
     const presentedContent = getPresentedMessageContent(message);
     const completedWorkflowRuns = message.workflow_runs?.filter(
       (run) => run.status !== 'running',
@@ -456,6 +463,62 @@ export const MessageBubble = memo(
               </div>
             </div>
           </div>
+        </div>
+      );
+    }
+
+    // Structured Personal Goal step trigger — compact collapsible banner instead of raw JSON
+    if (goalStep) {
+      const roundNumber = goalStep.previousResultsCount + 1;
+      return (
+        <div className="mb-4">
+          <details className="rounded-xl border border-primary/20 bg-brand-50/35 dark:bg-brand-700/10 px-3.5 py-2.5">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 select-none">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary">
+                  <Target className="size-3" />
+                </span>
+                <span className="truncate text-xs font-medium text-foreground">
+                  第 {roundNumber} 轮目标推进
+                  {goalStep.nextAction
+                    ? ` · ${goalStep.nextAction.slice(0, 40)}${goalStep.nextAction.length > 40 ? '…' : ''}`
+                    : ''}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground">
+                {goalStep.budgetRemainingRuns !== undefined && (
+                  <span>剩余 {goalStep.budgetRemainingRuns} 轮</span>
+                )}
+                {showTime && <span>{time}</span>}
+                <span className="text-primary">详情</span>
+              </span>
+            </summary>
+            <div className="mt-2.5 space-y-2 border-t border-border/60 pt-2.5 text-xs text-muted-foreground">
+              {goalStep.nextAction && (
+                <p className="text-foreground leading-relaxed break-words">
+                  本轮行动：{goalStep.nextAction}
+                </p>
+              )}
+              <p className="leading-relaxed break-words">
+                目标：{goalStep.objective}
+              </p>
+              {goalStep.completionCriteria.length > 0 && (
+                <div>
+                  <p className="font-medium text-foreground/80">
+                    完成条件（{goalStep.completionCriteria.length} 条）
+                  </p>
+                  <ol className="mt-1 list-decimal space-y-1 pl-4 leading-relaxed">
+                    {goalStep.completionCriteria.map((criterion, index) => (
+                      <li key={index} className="break-words">
+                        {criterion}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+            </div>
+          </details>
+          {detailsSheet}
         </div>
       );
     }
@@ -685,11 +748,11 @@ export const MessageBubble = memo(
       modelName;
 
     return (
-      <div className="group mb-4">
+      <div className="group mb-5 border-b border-border/80 pb-5">
         {/* Mobile: compact avatar + name row */}
         <div
           className={
-            showAuthor ? 'flex items-center gap-2 mb-1.5 lg:hidden' : 'sr-only'
+            showAuthor ? 'flex items-center gap-2 mb-2 lg:hidden' : 'sr-only'
           }
         >
           {agentProfileId ? (
@@ -713,17 +776,18 @@ export const MessageBubble = memo(
               size="sm"
             />
           )}
-          <span className="text-xs text-muted-foreground font-medium">
+          <span className="text-xs text-foreground/80 font-semibold">
             {senderName}
           </span>
           {displayedModel && (
-            <span className="rounded-full border border-border/80 bg-background/80 px-2 py-0.5 text-[10px] text-muted-foreground">
+            <span className="rounded-full border border-border/80 bg-surface px-2 py-0.5 text-[10px] text-muted-foreground">
               {displayedModel}
             </span>
           )}
           {showTime && (
             <span className="text-xs text-muted-foreground">{time}</span>
           )}
+          <span className="h-px flex-1 bg-border/70" aria-hidden="true" />
         </div>
 
         {/* Desktop: horizontal avatar + content layout */}
@@ -758,25 +822,26 @@ export const MessageBubble = memo(
             )}
           </div>
           <div className="flex-1 min-w-0">
-            {/* Desktop: name + time row */}
+            {/* Desktop: name + time + subtle divider row */}
             <div
               className={
                 showAuthor
-                  ? 'hidden lg:flex items-center gap-2 mb-1'
+                  ? 'hidden lg:flex items-center gap-2 mb-2'
                   : 'sr-only'
               }
             >
-              <span className="text-xs text-muted-foreground font-medium">
+              <span className="text-xs text-foreground/80 font-semibold">
                 {senderName}
               </span>
               {displayedModel && (
-                <span className="rounded-full border border-border/80 bg-background/80 px-2 py-0.5 text-[10px] text-muted-foreground">
+                <span className="rounded-full border border-border/80 bg-surface px-2 py-0.5 text-[10px] text-muted-foreground">
                   {displayedModel}
                 </span>
               )}
               {showTime && (
                 <span className="text-xs text-muted-foreground">{time}</span>
               )}
+              <span className="h-px flex-1 bg-border/65" aria-hidden="true" />
             </div>
 
             {/* Claude-style: no card container, direct content */}

@@ -141,6 +141,9 @@ export function useDurableControl(
     let dirty = false;
     let connectionGeneration = 0;
     let expected: { epoch: string; revision: number } | null = null;
+    let lastSnapshotPending = 0;
+    let lastKnownState: string | undefined;
+    let lastKnownBusy = false;
     setState({
       key,
       snapshot: null,
@@ -177,6 +180,14 @@ export function useDurableControl(
               dirty = true;
               continue;
             }
+            lastSnapshotPending =
+              (snapshot.approvals ?? []).filter((row) => row.state === 'pending')
+                .length +
+              (snapshot.mcp_approvals ?? []).filter(
+                (row) => row.state === 'pending',
+              ).length;
+            lastKnownState = snapshot.executionState;
+            lastKnownBusy = !!snapshot.live?.busy;
             if (alive && useAuthStore.getState().user?.id === owner)
               setState((current) => ({
                 key,
@@ -228,6 +239,15 @@ export function useDurableControl(
       const progress = readProgress(event);
       if (progress) {
         noteActivity(sessionId, progress);
+        // Progress events don't carry approval payloads or settled completed
+        // artifacts, so fetch the authoritative snapshot immediately whenever
+        // approval counts, execution state, or busy-to-idle transitions occur.
+        const needsSnapshotSync =
+          progress.pendingApprovals !== lastSnapshotPending ||
+          (lastKnownBusy && !progress.busy) ||
+          progress.executionState !== lastKnownState;
+        lastKnownBusy = progress.busy;
+        lastKnownState = progress.executionState;
         if (alive)
           setState((current) => ({
             ...current,
@@ -236,6 +256,7 @@ export function useDurableControl(
             progress,
             error: '',
           }));
+        if (needsSnapshotSync) visible();
         return;
       }
       visible();

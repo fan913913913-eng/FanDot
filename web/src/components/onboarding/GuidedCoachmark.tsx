@@ -23,12 +23,14 @@ import {
 } from 'lucide-react';
 import {
   GUIDED_MISSIONS,
+  LONG_TERM_GOAL_SAMPLE_DRAFT,
   useGuidedMissionStore,
 } from '../../stores/guidedMission';
 import { useAgentProfilesStore } from '../../stores/agent-profiles';
 import { useChatStore } from '../../stores/chat';
 import { useQuickBot } from '../agents/QuickBotDialog';
 import { getAgentProfileDisplayName } from '../../utils/agent-product';
+import { isAdvancedRoutePath } from '../layout/AdvancedLayout';
 
 type Placement = 'top' | 'bottom' | 'left' | 'right';
 
@@ -176,6 +178,14 @@ export function GuidedCoachmark() {
   const minimized = useGuidedMissionStore((s) => s.minimized);
   const reloadVerified = useGuidedMissionStore((s) => s.reloadVerified);
   const lastChatUrl = useGuidedMissionStore((s) => s.lastChatUrl);
+  const guidedGoalId = useGuidedMissionStore((s) => s.guidedGoalId);
+  const guidedGoalSessionId = useGuidedMissionStore(
+    (s) => s.guidedGoalSessionId,
+  );
+  const guidedGoalStatus = useGuidedMissionStore((s) => s.guidedGoalStatus);
+  const guidedGoalHasActiveRun = useGuidedMissionStore(
+    (s) => s.guidedGoalHasActiveRun,
+  );
   const setStepIndex = useGuidedMissionStore((s) => s.setStepIndex);
   const nextStep = useGuidedMissionStore((s) => s.nextStep);
   const prevStep = useGuidedMissionStore((s) => s.prevStep);
@@ -185,6 +195,7 @@ export function GuidedCoachmark() {
   const armReloadCheck = useGuidedMissionStore((s) => s.armReloadCheck);
   const setLastChatUrl = useGuidedMissionStore((s) => s.setLastChatUrl);
   const queuePrefill = useGuidedMissionStore((s) => s.queuePrefill);
+  const queueGoalPrefill = useGuidedMissionStore((s) => s.queueGoalPrefill);
 
   const profiles = useAgentProfilesStore((s) => s.profiles);
   const activeGroupJid = useChatStore((s) => s.currentGroup);
@@ -192,9 +203,14 @@ export function GuidedCoachmark() {
 
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const lastScrolledTargetRef = useRef<HTMLElement | null>(null);
+  const scrollSettleTimersRef = useRef<number[]>([]);
   const [box, setBox] = useState<PositionedBox | null>(null);
   const [matchedSelector, setMatchedSelector] = useState<string | null>(null);
+  const [modalDialogOpen, setModalDialogOpen] = useState(false);
   const [visitedMemoryThisStep, setVisitedMemoryThisStep] = useState(false);
+  const [visitedGoalSessionThisStep, setVisitedGoalSessionThisStep] =
+    useState(false);
+  const [prefilledStepKey, setPrefilledStepKey] = useState<string | null>(null);
 
   const mission = activeMissionId ? GUIDED_MISSIONS[activeMissionId] : null;
   const step = mission ? mission.steps[stepIndex] : null;
@@ -203,7 +219,13 @@ export function GuidedCoachmark() {
   const isMemoryPage = location.pathname.startsWith('/memory');
   const isGoalsPage = location.pathname.startsWith('/goals');
   const isTasksPage = location.pathname.startsWith('/tasks');
+  const isBotGroupsIndex = location.pathname === '/bot-groups';
   const isGroupThread = /^\/bot-groups\/.+/.test(location.pathname);
+  const currentAgentParam = new URLSearchParams(location.search).get('agent');
+  const isGuidedGoalSession =
+    isChatPage &&
+    Boolean(currentAgentParam) &&
+    (!guidedGoalSessionId || currentAgentParam === guidedGoalSessionId);
 
   // Remember latest chat URL so returning from /memory or /tasks lands on the exact conversation
   useEffect(() => {
@@ -212,9 +234,11 @@ export function GuidedCoachmark() {
     }
   }, [isChatPage, location.pathname, location.search, setLastChatUrl]);
 
-  // Reset per-step memory visit flag when step changes
+  // Reset per-step visit flags when step changes
   useEffect(() => {
     setVisitedMemoryThisStep(false);
+    setVisitedGoalSessionThisStep(false);
+    setPrefilledStepKey(null);
   }, [activeMissionId, stepIndex]);
 
   // Mark visited when arriving on /memory during an inspect-memory step
@@ -283,6 +307,62 @@ export function GuidedCoachmark() {
     }
   }, [activeMissionId, step?.id, isTasksPage, isGoalsPage, armReloadCheck]);
 
+  // Auto-advance Route C Step 1 (open-work) -> Step 2 (create-goal) on /goals
+  useEffect(() => {
+    if (
+      activeMissionId === 'long-term-goal' &&
+      step?.id === 'open-work' &&
+      isGoalsPage
+    ) {
+      setStepIndex(1);
+    }
+  }, [activeMissionId, step?.id, isGoalsPage, setStepIndex]);
+
+  // Track visit into goal's dedicated chat session during Day 1 feedback
+  useEffect(() => {
+    if (
+      activeMissionId === 'long-term-goal' &&
+      step?.id === 'feedback-day1' &&
+      isGuidedGoalSession
+    ) {
+      setVisitedGoalSessionThisStep(true);
+    }
+  }, [activeMissionId, step?.id, isGuidedGoalSession]);
+
+  // Auto-advance Route C Step 4 (feedback-day1) -> Step 5 (advance-day2) after returning to /goals
+  useEffect(() => {
+    if (
+      activeMissionId === 'long-term-goal' &&
+      visitedGoalSessionThisStep &&
+      step?.id === 'feedback-day1' &&
+      isGoalsPage &&
+      guidedGoalStatus !== null &&
+      guidedGoalStatus !== 'waiting_for_approval' &&
+      !guidedGoalHasActiveRun
+    ) {
+      setStepIndex(4);
+    }
+  }, [
+    activeMissionId,
+    visitedGoalSessionThisStep,
+    step?.id,
+    isGoalsPage,
+    guidedGoalStatus,
+    guidedGoalHasActiveRun,
+    setStepIndex,
+  ]);
+
+  // Arm F5 reload check on Route C Step 5 (control-and-reload) on /goals
+  useEffect(() => {
+    if (
+      activeMissionId === 'long-term-goal' &&
+      step?.id === 'control-and-reload' &&
+      isGoalsPage
+    ) {
+      armReloadCheck();
+    }
+  }, [activeMissionId, step?.id, isGoalsPage, armReloadCheck]);
+
   // Resolve user's real Dots for Route B
   const { defaultDotName, specialistDots, hasResearcher, hasReviewer } =
     useMemo(() => {
@@ -345,11 +425,71 @@ export function GuidedCoachmark() {
     };
   }, [specialistDots, defaultDotName]);
 
-  // Compute exact anchor target & contextual copy based on mission, step, route, and open popovers
+  // Compute exact anchor target & contextual copy based on mission, step, route, and open popovers.
+  // Only show the coachmark on pages that actually belong to the active mission step;
+  // navigating away to unrelated pages hides it cleanly instead of following the user everywhere.
   const anchorTarget: AnchorTarget | null = useMemo(() => {
     if (!mission || !step) return null;
 
+    const isRelevantRoute = (() => {
+      if (activeMissionId === 'personal-loop') {
+        switch (step.id) {
+          case 'remember-send':
+          case 'mutate-send':
+          case 'inspect-files':
+            return isChatPage;
+          case 'inspect-memory-v1':
+          case 'inspect-memory-scope':
+            return (
+              isChatPage ||
+              isMemoryPage ||
+              isAdvancedRoutePath(location.pathname)
+            );
+          case 'conflict-send':
+          case 'delegate-send':
+            return isChatPage || isMemoryPage;
+          case 'inspect-work-and-reload':
+            return isChatPage || isGoalsPage || isTasksPage;
+          default:
+            return false;
+        }
+      }
+      if (activeMissionId === 'team-collab') {
+        switch (step.id) {
+          case 'recruit-dots':
+          case 'create-group':
+            return isChatPage || isBotGroupsIndex || isGroupThread;
+          case 'mention-review':
+          case 'add-constraint':
+            return isBotGroupsIndex || isGroupThread;
+          default:
+            return false;
+        }
+      }
+      if (activeMissionId === 'long-term-goal') {
+        switch (step.id) {
+          case 'open-work':
+            return isChatPage || isGoalsPage;
+          case 'create-goal':
+          case 'control-and-reload':
+          case 'wrap-up':
+            return isGoalsPage;
+          case 'approve-day1':
+          case 'feedback-day1':
+          case 'advance-day2':
+            return isGoalsPage || isGuidedGoalSession;
+          default:
+            return false;
+        }
+      }
+      return false;
+    })();
+
+    if (!isRelevantRoute) return null;
+
     if (activeMissionId === 'personal-loop') {
+      const currentStepKey = `${activeMissionId}:${step.id}`;
+      const isPrefilledNow = prefilledStepKey === currentStepKey;
       switch (step.id) {
         case 'remember-send':
         case 'conflict-send':
@@ -364,6 +504,20 @@ export function GuidedCoachmark() {
               placement: 'right',
               title: step.title,
               body: '先点这里回到刚才的对话页面，再继续发消息。',
+            };
+          }
+          if (isPrefilledNow) {
+            return {
+              selectors: [
+                '[data-guide-anchor="chat-send-button"]',
+                '[data-guide-anchor="chat-composer"]',
+              ],
+              placement: 'top',
+              title: '点击右下角发送按钮（↑）发出消息',
+              body:
+                step.id === 'delegate-send'
+                  ? '示例已填入！点击高亮的圆形发送按钮（↑）或按 Enter 发出，完成后会带你去右上角「展开上下文面板 → 项目文件」查看 interview-followup.md。'
+                  : '示例已填入输入框！直接点击高亮的圆形发送按钮（↑）或按 Enter 发出，等待大模型真实处理并回复。',
             };
           }
           return {
@@ -440,7 +594,7 @@ export function GuidedCoachmark() {
               ],
               placement: 'right',
               title: '回到对话核验落盘文件',
-              body: '先点这里回到对话页，再展开右上角的项目文件面板。',
+              body: '先点这里回到对话页，再点击会话最右上角按钮展开「项目文件」面板。',
             };
           }
           return {
@@ -451,12 +605,12 @@ export function GuidedCoachmark() {
             placement: 'left',
             title:
               matchedSelector === '[data-guide-anchor="context-panel-files"]'
-                ? '在这里查看刚落盘的真实文件'
-                : '点右上角展开「项目文件」看变化',
+                ? '右侧「项目文件」就是 interview-followup.md 所在位置'
+                : '点会话最右上角图标展开「项目文件」',
             body:
               matchedSelector === '[data-guide-anchor="context-panel-files"]'
-                ? '在右侧文件列表点开 interview-followup.md 即可查看真实写入内容！核验完点「下一步」去查跟进任务。'
-                : '安排已真实写入工作区！点右上角高亮按钮展开上下文面板，亲眼看看刚生成的 interview-followup.md。',
+                ? '这里就是工作区根目录文件列表！直接点开列表里的 interview-followup.md 即可查看真实落盘内容（若当前在“工作区环境”子页，先点「项目文件」切换）。核验完点「下一步」去查跟进任务。'
+                : '文件 interview-followup.md 已保存在当前工作区根目录！点击会话最右上角高亮的方框图标（展开上下文面板），就能在右侧「项目文件」列表里直接看到并点开它。',
           };
 
         case 'inspect-work-and-reload':
@@ -534,7 +688,9 @@ export function GuidedCoachmark() {
           };
 
         case 'mention-review':
-        case 'add-constraint':
+        case 'add-constraint': {
+          const isGroupPrefilledNow =
+            prefilledStepKey === `${activeMissionId}:${step.id}`;
           if (!isGroupThread) {
             return {
               selectors: [
@@ -546,8 +702,219 @@ export function GuidedCoachmark() {
               body: '请先点左侧「团队群聊」列表进入你刚创建的群聊，再发消息体验多 Dot 分工。',
             };
           }
+          if (isGroupPrefilledNow) {
+            return {
+              selectors: [
+                '[data-guide-anchor="group-send-button"]',
+                '[data-guide-anchor="group-composer"]',
+              ],
+              placement: 'top',
+              title: '点击右下角发送按钮（↑）发送到群聊',
+              body: '示例已填入群聊输入框！直接点击高亮的发送按钮（↑）或按 Enter 发出，观察不同角色 Dot 分工回应。',
+            };
+          }
           return {
             selectors: ['[data-guide-anchor="group-composer"]'],
+            placement: 'top',
+            title: step.title,
+            body: step.instruction,
+          };
+        }
+      }
+    }
+
+    if (activeMissionId === 'long-term-goal') {
+      switch (step.id) {
+        case 'open-work':
+          return {
+            selectors: [
+              '[data-guide-anchor="nav-work"]',
+              '[data-guide-anchor="sidebar-expand"]',
+            ],
+            placement: 'right',
+            title: step.title,
+            body: step.instruction,
+          };
+
+        case 'create-goal':
+          if (!isGoalsPage) {
+            return {
+              selectors: [
+                '[data-guide-anchor="nav-work"]',
+                '[data-guide-anchor="sidebar-expand"]',
+              ],
+              placement: 'right',
+              title: step.title,
+              body: '先点左侧「我的工作」或下方按钮进入目标工作台，再创建 7 天长期委托。',
+            };
+          }
+          return {
+            selectors: [
+              '[data-guide-anchor="goals-create-form"]',
+              '[data-guide-anchor="goals-create-button"]',
+            ],
+            placement: 'left',
+            title:
+              matchedSelector === '[data-guide-anchor="goals-create-form"]'
+                ? '核对 7 天每日契约并点「创建委托」'
+                : step.title,
+            body:
+              matchedSelector === '[data-guide-anchor="goals-create-form"]'
+                ? '目标、每日限定完成条件与 7 轮预算都可按你的真实主题自由修改；确认后点底部「创建委托」，系统会自动启动 Day 1。'
+                : step.instruction,
+          };
+
+        case 'approve-day1':
+          if (isChatPage) {
+            return {
+              selectors: [
+                '[data-guide-anchor="durable-approve-button"]',
+                '[data-guide-anchor="chat-composer"]',
+              ],
+              placement: 'bottom',
+              title:
+                matchedSelector ===
+                '[data-guide-anchor="durable-approve-button"]'
+                  ? '点击「批准此产物」通过 Day 1 成果'
+                  : '等待 Day 1 成果卡片生成并点击批准',
+              body:
+                matchedSelector ===
+                '[data-guide-anchor="durable-approve-button"]'
+                  ? 'Day 1 成果已提交审核！核对卡片内容后，点击高亮的「批准此产物」按钮即可完成本轮审批，系统会自动进入下一步卡点反馈。'
+                  : 'Day 1 正在生成阶段成果卡片（约需几秒），卡片出现后直接点击里面的「批准此产物」即可自动进入下一步。',
+            };
+          }
+          return {
+            selectors: [
+              '[data-guide-anchor="goals-open-session"]',
+              '[data-guide-anchor="work-content"]',
+            ],
+            placement: 'bottom',
+            title:
+              guidedGoalStatus === 'waiting_for_approval'
+                ? 'Day 1 成果等你审批！请先点「查看工作与审批」'
+                : 'Day 1 已自动启动！进专属会话审批成果',
+            body:
+              guidedGoalStatus === 'waiting_for_approval'
+                ? '本轮尚未审批，审批通过前无法推进下一轮。点高亮的「查看工作与审批」进去批准 Day 1 成果。'
+                : '同一个长目标的 7 天推进共用这个独立专属会话（不污染主对话）。点高亮的「查看工作与审批」进去查看并批准 Day 1 成果。',
+          };
+
+        case 'feedback-day1': {
+          const isFeedbackPrefilled =
+            prefilledStepKey === `${activeMissionId}:${step.id}`;
+          if (isChatPage) {
+            if (isFeedbackPrefilled) {
+              return {
+                selectors: [
+                  '[data-guide-anchor="chat-send-button"]',
+                  '[data-guide-anchor="chat-composer"]',
+                ],
+                placement: 'top',
+                title: '点击右下角发送按钮（↑）发送 Day 1 反馈',
+                body: '卡点反馈已填入输入框！直接点击高亮的圆形发送按钮（↑）或按 Enter 发出，米饭会记录你的卡点并准备重排 Day 2，之后点「回我的工作」推进 Day 2。',
+              };
+            }
+            return {
+              selectors: ['[data-guide-anchor="chat-composer"]'],
+              placement: 'top',
+              title: '发送 Day 1 真实卡点，给 Day 2 接力',
+              body: 'Day 1 成果已批准留档！点下方「填入 Day 1 反馈示例」（或输入你的真实卡点），再点右下角发送按钮（↑）发出；发完后点「回我的工作」推进 Day 2。',
+            };
+          }
+          return {
+            selectors: [
+              '[data-guide-anchor="goals-open-session"]',
+              '[data-guide-anchor="work-content"]',
+            ],
+            placement: 'bottom',
+            title: '去专属会话留下 Day 1 卡点反馈（或直接推进 Day 2）',
+            body: '你可以点「查看工作与审批」进去发一条 Day 1 卡点给 Day 2，也可以直接点「下一步」推进 Day 2。',
+          };
+        }
+
+        case 'advance-day2':
+          if (!isGoalsPage) {
+            return {
+              selectors: [
+                '[data-guide-anchor="nav-work"]',
+                '[data-guide-anchor="sidebar-expand"]',
+              ],
+              placement: 'right',
+              title: step.title,
+              body: '先点左侧「我的工作」（或下方快捷按钮）回到刚创建的 7 天目标，推进 Day 2。',
+            };
+          }
+          if (
+            guidedGoalStatus === 'waiting_for_approval' ||
+            guidedGoalHasActiveRun
+          ) {
+            return {
+              selectors: [
+                '[data-guide-anchor="goals-open-session"]',
+                '[data-guide-anchor="work-content"]',
+              ],
+              placement: 'bottom',
+              title:
+                guidedGoalStatus === 'waiting_for_approval'
+                  ? '请先审批 Day 1 成果，再推进 Day 2'
+                  : 'Day 1 还在后台执行中，稍等片刻',
+              body:
+                guidedGoalStatus === 'waiting_for_approval'
+                  ? '检测到 Day 1 成果还未审批，请先点「查看工作与审批」完成批准，回来就能直接点「继续下一轮」推进 Day 2。'
+                  : 'Day 1 尚未执行完，你可以点「查看工作与审批」实时查看进展，完成后即可推进 Day 2。',
+            };
+          }
+          return {
+            selectors: [
+              '[data-guide-anchor="goals-resume-button"]',
+              '[data-guide-anchor="goals-run-step"]',
+              '[data-guide-anchor="work-content"]',
+            ],
+            placement: 'top',
+            title:
+              matchedSelector === '[data-guide-anchor="goals-resume-button"]'
+                ? '点「继续下一轮」发起 Day 2（2/7 轮）'
+                : step.title,
+            body:
+              matchedSelector === '[data-guide-anchor="goals-resume-button"]'
+                ? 'Day 1 已审批留档！直接点高亮的「继续下一轮」就会在同一专属会话里发起 Day 2，自动接住 Day 1 成果与你的卡点反馈。'
+                : step.instruction,
+          };
+
+        case 'control-and-reload':
+          if (!isGoalsPage) {
+            return {
+              selectors: [
+                '[data-guide-anchor="nav-work"]',
+                '[data-guide-anchor="sidebar-expand"]',
+              ],
+              placement: 'right',
+              title: step.title,
+              body: '先回到「我的工作」查看当前目标状态，再体验暂停/继续与 F5 刷新验真。',
+            };
+          }
+          return {
+            selectors: [
+              '[data-guide-anchor="goals-status-controls"]',
+              '[data-guide-anchor="work-content"]',
+            ],
+            placement: 'top',
+            title: reloadVerified
+              ? 'F5 刷新持久恢复验证通过！'
+              : step.title,
+            body: reloadVerified
+              ? '刷新后 7 天目标、执行预算计数、成果回执与历史执行记录全部无损保留，点「下一步」完成收尾。'
+              : step.instruction,
+          };
+
+        case 'wrap-up':
+          return {
+            selectors: [
+              '[data-guide-anchor="goals-complete-button"]',
+              '[data-guide-anchor="goals-status-controls"]',
+              '[data-guide-anchor="work-content"]',
+            ],
             placement: 'top',
             title: step.title,
             body: step.instruction,
@@ -564,14 +931,26 @@ export function GuidedCoachmark() {
     isMemoryPage,
     isGoalsPage,
     isTasksPage,
+    isBotGroupsIndex,
     isGroupThread,
+    isGuidedGoalSession,
     matchedSelector,
+    prefilledStepKey,
+    location.pathname,
     reloadVerified,
     specialistDots.length,
+    guidedGoalStatus,
+    guidedGoalHasActiveRun,
   ]);
 
   const recalc = useCallback(() => {
-    if (!anchorTarget || minimized) {
+    const hasModal = Boolean(
+      document.querySelector(
+        '[data-slot="alert-dialog-content"], [role="alertdialog"]',
+      ),
+    );
+    setModalDialogOpen(hasModal);
+    if (!anchorTarget || minimized || hasModal) {
       setBox(null);
       return;
     }
@@ -583,6 +962,13 @@ export function GuidedCoachmark() {
       const r = found.rect;
       if (r.top < 0 || r.bottom > window.innerHeight) {
         found.element.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        for (const id of scrollSettleTimersRef.current) {
+          window.clearTimeout(id);
+        }
+        scrollSettleTimersRef.current = [
+          window.setTimeout(() => recalc(), 220),
+          window.setTimeout(() => recalc(), 460),
+        ];
       }
     }
 
@@ -600,9 +986,23 @@ export function GuidedCoachmark() {
     setBox(next);
   }, [anchorTarget, minimized]);
 
+  useEffect(() => {
+    lastScrolledTargetRef.current = null;
+  }, [activeMissionId, stepIndex]);
+
   useLayoutEffect(() => {
     recalc();
-  }, [recalc, location.pathname, location.search]);
+    const raf = requestAnimationFrame(() => recalc());
+    return () => cancelAnimationFrame(raf);
+  }, [
+    recalc,
+    location.pathname,
+    location.search,
+    stepIndex,
+    anchorTarget?.title,
+    anchorTarget?.body,
+    reloadVerified,
+  ]);
 
   useEffect(() => {
     if (!activeMissionId || minimized) return;
@@ -619,21 +1019,51 @@ export function GuidedCoachmark() {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class', 'style', 'hidden', 'data-state', 'aria-expanded'],
+      attributeFilter: [
+        'class',
+        'style',
+        'hidden',
+        'data-state',
+        'aria-expanded',
+      ],
     });
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(schedule)
+        : null;
+    if (resizeObserver && popoverRef.current) {
+      resizeObserver.observe(popoverRef.current);
+    }
+    const scrollRoot = document.querySelector<HTMLElement>(
+      '[data-app-scroll-root="true"]',
+    );
+    if (resizeObserver && scrollRoot) {
+      resizeObserver.observe(scrollRoot);
+    }
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, true);
-    const settleTimer = window.setTimeout(schedule, 220);
+    document.addEventListener('transitionend', schedule, true);
+    document.addEventListener('animationend', schedule, true);
+    const settleTimer1 = window.setTimeout(schedule, 240);
+    const settleTimer2 = window.setTimeout(schedule, 520);
     return () => {
       observer.disconnect();
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', schedule, true);
-      window.clearTimeout(settleTimer);
+      document.removeEventListener('transitionend', schedule, true);
+      document.removeEventListener('animationend', schedule, true);
+      window.clearTimeout(settleTimer1);
+      window.clearTimeout(settleTimer2);
+      for (const id of scrollSettleTimersRef.current) {
+        window.clearTimeout(id);
+      }
+      scrollSettleTimersRef.current = [];
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [activeMissionId, minimized, recalc]);
+  }, [activeMissionId, minimized, recalc, stepIndex]);
 
-  if (!mission || !step || !anchorTarget) return null;
+  if (!mission || !step || !anchorTarget || modalDialogOpen) return null;
 
   const isLastStep = stepIndex === mission.steps.length - 1;
   const homeEntry =
@@ -642,6 +1072,12 @@ export function GuidedCoachmark() {
       : null) ??
     Object.entries(chatGroups).find(([, g]) => g.is_home) ??
     Object.entries(chatGroups)[0];
+  const homeOnlyEntry =
+    Object.entries(chatGroups).find(([, g]) => g.is_home) ??
+    Object.entries(chatGroups)[0];
+  const newSessionUrl = homeOnlyEntry?.[1]?.folder
+    ? `/chat/${encodeURIComponent(homeOnlyEntry[1].folder)}?new=1`
+    : '/bots?new=1';
   const fallbackChatUrl =
     lastChatUrl ||
     (homeEntry?.[1]?.folder
@@ -659,6 +1095,9 @@ export function GuidedCoachmark() {
 
   const handlePrefillChat = (text: string) => {
     queuePrefill('chat', text);
+    if (activeMissionId && step) {
+      setPrefilledStepKey(`${activeMissionId}:${step.id}`);
+    }
     if (!isChatPage) {
       navigate(fallbackChatUrl);
     }
@@ -670,14 +1109,29 @@ export function GuidedCoachmark() {
       return;
     }
     queuePrefill('group', text);
+    if (activeMissionId && step) {
+      setPrefilledStepKey(`${activeMissionId}:${step.id}`);
+    }
+  };
+
+  const goalReturnUrl = guidedGoalId
+    ? `/goals?goal=${encodeURIComponent(guidedGoalId)}`
+    : '/goals';
+
+  const handlePrefillGoalSample = () => {
+    queueGoalPrefill(LONG_TERM_GOAL_SAMPLE_DRAFT);
+    if (!isGoalsPage) {
+      navigate('/goals');
+    }
   };
 
   if (minimized) {
     return createPortal(
       <button
         type="button"
+        data-guided-coachmark="true"
         onClick={toggleMinimized}
-        className="fixed right-5 bottom-5 z-[70] inline-flex items-center gap-2 rounded-full border border-primary/35 bg-background px-3.5 py-2 text-xs font-medium text-foreground shadow-lg transition-colors hover:bg-brand-50 cursor-pointer"
+        className="pointer-events-auto fixed right-5 bottom-5 z-[70] inline-flex items-center gap-2 rounded-full border border-primary/35 bg-background px-3.5 py-2 text-xs font-medium text-foreground shadow-lg transition-colors hover:bg-brand-50 cursor-pointer"
         aria-label="展开实操引导弹窗"
       >
         <Compass className="size-3.5 text-primary" />
@@ -715,10 +1169,11 @@ export function GuidedCoachmark() {
       {/* Anchored contextual coachmark popover */}
       <aside
         ref={popoverRef}
+        data-guided-coachmark="true"
         role="dialog"
         aria-modal="false"
         aria-label="实操引导提示"
-        className="fixed z-[70] rounded-xl border border-primary/35 bg-background p-3.5 text-foreground shadow-xl transition-[left,top] duration-200 ease-out"
+        className="pointer-events-auto fixed z-[70] rounded-xl border border-primary/35 bg-background p-3.5 text-foreground shadow-xl transition-[left,top] duration-200 ease-out"
         style={{
           left: popX,
           top: popY,
@@ -797,8 +1252,10 @@ export function GuidedCoachmark() {
         </p>
 
         {/* Live status badge for F5 reload verification */}
-        {activeMissionId === 'personal-loop' &&
-          step.id === 'inspect-work-and-reload' &&
+        {((activeMissionId === 'personal-loop' &&
+          step.id === 'inspect-work-and-reload') ||
+          (activeMissionId === 'long-term-goal' &&
+            step.id === 'control-and-reload')) &&
           reloadVerified && (
             <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
               <CheckCircle2 className="size-3.5" />
@@ -831,6 +1288,20 @@ export function GuidedCoachmark() {
               >
                 <RotateCcw className="size-3" />
                 <span>{step.altSampleLabel}</span>
+              </button>
+            )}
+
+          {activeMissionId === 'personal-loop' &&
+            (step.id === 'inspect-memory-v1' ||
+              step.id === 'inspect-memory-scope') &&
+            !isMemoryPage && (
+              <button
+                type="button"
+                onClick={() => navigate('/memory')}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+              >
+                <span>直接去「记忆」页</span>
+                <ArrowRight className="size-3" />
               </button>
             )}
 
@@ -918,6 +1389,85 @@ export function GuidedCoachmark() {
                 <span>填入示例</span>
               </button>
             )}
+
+          {activeMissionId === 'long-term-goal' &&
+            step.id === 'open-work' &&
+            !isGoalsPage && (
+              <button
+                type="button"
+                onClick={() => navigate('/goals')}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+              >
+                <span>前往「我的工作」</span>
+                <ArrowRight className="size-3" />
+              </button>
+            )}
+
+          {activeMissionId === 'long-term-goal' &&
+            step.id === 'create-goal' && (
+              <button
+                type="button"
+                onClick={handlePrefillGoalSample}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+              >
+                <ClipboardEdit className="size-3.5" />
+                <span>
+                  {isGoalsPage ? '填入 7 天示例' : '前往并填入 7 天示例'}
+                </span>
+              </button>
+            )}
+
+          {activeMissionId === 'long-term-goal' &&
+            step.id === 'feedback-day1' &&
+            isChatPage && (
+              <>
+                {sampleText && (
+                  <button
+                    type="button"
+                    onClick={() => handlePrefillChat(sampleText)}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+                  >
+                    <ClipboardEdit className="size-3.5" />
+                    <span>填入 Day 1 反馈示例</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => navigate(goalReturnUrl)}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover cursor-pointer"
+                >
+                  <span>回「我的工作」</span>
+                  <ArrowRight className="size-3" />
+                </button>
+              </>
+            )}
+
+          {activeMissionId === 'long-term-goal' &&
+            (step.id === 'advance-day2' || step.id === 'control-and-reload') &&
+            !isGoalsPage && (
+              <button
+                type="button"
+                onClick={() => navigate(goalReturnUrl)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+              >
+                <span>回到「我的工作」</span>
+                <ArrowRight className="size-3" />
+              </button>
+            )}
+
+          {activeMissionId === 'long-term-goal' &&
+            step.id === 'control-and-reload' &&
+            isGoalsPage &&
+            !reloadVerified && (
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+              >
+                <RefreshCw className="size-3.5" />
+                <span>立即刷新验真</span>
+              </button>
+            )}
         </div>
 
         {/* Footer step progress dots + prev/next */}
@@ -949,7 +1499,14 @@ export function GuidedCoachmark() {
             )}
             <button
               type="button"
-              onClick={() => (isLastStep ? finishMission() : nextStep())}
+              onClick={() => {
+                if (isLastStep) {
+                  finishMission();
+                  navigate(newSessionUrl);
+                } else {
+                  nextStep();
+                }
+              }}
               className={`inline-flex h-7 items-center gap-0.5 rounded-md px-2.5 text-xs font-medium transition-colors cursor-pointer ${
                 isLastStep && reloadVerified
                   ? 'bg-emerald-600 text-white hover:bg-emerald-700'

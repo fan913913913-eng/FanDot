@@ -477,17 +477,9 @@ export function configureDiscussion(
 }
 /** Only a bounded member discussion may address more than two Dots at once. */
 export function discussionMentionLimit(groupId: string): 2 | 8 {
-  if (!database) return 2;
-  const live = getLatestDiscussion(groupId);
-  const settings = getDiscussionSettings(groupId);
-  return (live?.status === 'running' &&
-    isMemberDiscussion(live) &&
-    memberModelLimits(live.id)) ||
-    (memberConcurrencyEnabled() &&
-      settings?.enabled &&
-      settings.execution_contract === 'member-inbox-v1')
-    ? 8
-    : 2;
+  if (!database) return 8;
+  void groupId;
+  return 8;
 }
 /** Called inside the existing message receipt transaction: a duplicate send
  * cannot start another Run, and a second root cannot open a hidden second run.
@@ -1536,6 +1528,16 @@ function appendReply(
       .prepare('SELECT last_seq FROM bot_groups WHERE id=?')
       .get(run.group_id) as { last_seq: number }
   ).last_seq;
+  const cleanContent = content
+    .replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi, '')
+    .replace(/<function_calls>[\s\S]*?(?:<\/function_calls>|$)/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const authorDisplayName = ['Miniclaw', 'MiniClaw', 'OpenDot'].includes(
+    profile.name.trim(),
+  )
+    ? '米饭'
+    : profile.name;
   db()
     .prepare(
       `INSERT INTO bot_group_messages(id,group_id,seq,kind,author_kind,author_id,author_name,content,mentions,source,created_at) VALUES(?,?,?,'system_event','bot',?,?,?,'[]',?,?)`,
@@ -1545,8 +1547,8 @@ function appendReply(
       run.group_id,
       seq,
       turn.profile_id,
-      profile.name,
-      content,
+      authorDisplayName,
+      cleanContent || '已完成回复',
       JSON.stringify({
         kind: 'group_discussion_reply',
         run_id: run.id,

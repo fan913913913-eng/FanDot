@@ -1220,7 +1220,7 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
     >
       <div className={cn('min-w-0 flex-1 flex-col', 'flex')}>
         {/* Header */}
-        <div className="flex items-center gap-3 px-6 py-4 max-lg:px-4 max-md:px-2 max-md:gap-1 max-lg:py-2.5 max-lg:bg-background/60 max-lg:backdrop-blur-xl max-lg:saturate-[1.8] max-lg:border-border/40">
+        <div className="flex items-center gap-3 border-b border-border/75 bg-background px-6 py-3.5 max-lg:px-4 max-md:px-2 max-md:gap-1 max-lg:py-2.5 max-lg:bg-background/85 max-lg:backdrop-blur-md">
           {onBack && (
             <button
               onClick={handleBackAction}

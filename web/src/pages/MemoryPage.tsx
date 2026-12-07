@@ -137,10 +137,23 @@ function provenanceLabel(source: WorkspaceMemoryProvenance): string {
   return typeLabel;
 }
 
+const MEMORY_KIND_STYLES: Record<WorkspaceMemoryKind, string> = {
+  fact: 'border-blue-200/80 bg-blue-50 text-blue-700 dark:border-blue-800/60 dark:bg-blue-950/50 dark:text-blue-300',
+  decision:
+    'border-teal-200/80 bg-teal-50 text-teal-700 dark:border-teal-800/60 dark:bg-teal-950/50 dark:text-teal-300',
+  lesson:
+    'border-amber-200/80 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300',
+  open_loop:
+    'border-violet-200/80 bg-violet-50 text-violet-700 dark:border-violet-800/60 dark:bg-violet-950/50 dark:text-violet-300',
+};
+
 function MemoryKindBadge({ kind }: { kind: WorkspaceMemoryKind }) {
   const Icon = KIND_ICONS[kind];
   return (
-    <Badge variant="secondary">
+    <Badge
+      variant="outline"
+      className={MEMORY_KIND_STYLES[kind]}
+    >
       <Icon />
       {KIND_META[kind].label}
     </Badge>
@@ -163,7 +176,9 @@ function MemoryListItem({
       type="button"
       onClick={() => onSelect(item)}
       className={`memory-list-row w-full px-3.5 py-3 text-left transition-colors ${
-        active ? 'bg-surface-hover' : 'bg-background hover:bg-surface-hover'
+        active
+          ? 'border-violet-300 bg-violet-50/75 dark:border-violet-700 dark:bg-violet-950/40'
+          : 'bg-surface/75 hover:bg-surface-hover'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -926,8 +941,8 @@ export function MemoryPage() {
           <CardContent className="space-y-4">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
               <div className="flex items-start gap-3">
-                <div className="rounded-xl bg-brand-100 p-2.5">
-                  <BookOpen className="size-5 text-primary" />
+                <div className="rounded-xl bg-violet-50 p-2.5 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
+                  <BookOpen className="size-5" />
                 </div>
                 <div>
                   <h1 className="product-page-title">工作区记忆</h1>
@@ -978,9 +993,9 @@ export function MemoryPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-primary/15 bg-primary/5 px-4 py-3 text-sm">
+            <div className="rounded-xl border border-violet-200/80 bg-violet-50/45 px-4 py-3 text-sm dark:border-violet-800/60 dark:bg-violet-950/25">
               <div className="flex items-start gap-2.5">
-                <MessageSquareText className="mt-0.5 size-4 shrink-0 text-primary" />
+                <MessageSquareText className="mt-0.5 size-4 shrink-0 text-violet-600 dark:text-violet-400" />
                 <div>
                   <div className="font-medium text-foreground">
                     工作区记忆 与 Session 历史彼此独立
@@ -1042,9 +1057,37 @@ export function MemoryPage() {
           <>
             <Card>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-2 min-[1101px]:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 min-[1101px]:grid-cols-4">
                   {WORKSPACE_MEMORY_KINDS.map((kind) => {
                     const Icon = KIND_ICONS[kind];
+                    const kindTone =
+                      kind === 'fact'
+                        ? {
+                            idle: 'border-blue-200/80 bg-blue-50/55 hover:bg-blue-50/90 dark:border-blue-900/60 dark:bg-blue-950/25',
+                            active:
+                              'border-blue-500 bg-blue-50/95 ring-1 ring-blue-500/30 dark:border-blue-400 dark:bg-blue-950/45',
+                            icon: 'text-blue-600 dark:text-blue-400',
+                          }
+                        : kind === 'decision'
+                          ? {
+                              idle: 'border-teal-200/80 bg-teal-50/55 hover:bg-teal-50/90 dark:border-teal-900/60 dark:bg-teal-950/25',
+                              active:
+                                'border-teal-500 bg-teal-50/95 ring-1 ring-teal-500/30 dark:border-teal-400 dark:bg-teal-950/45',
+                              icon: 'text-teal-600 dark:text-teal-400',
+                            }
+                          : kind === 'lesson'
+                            ? {
+                                idle: 'border-amber-200/80 bg-amber-50/55 hover:bg-amber-50/90 dark:border-amber-900/60 dark:bg-amber-950/25',
+                                active:
+                                  'border-amber-500 bg-amber-50/95 ring-1 ring-amber-500/30 dark:border-amber-400 dark:bg-amber-950/45',
+                                icon: 'text-amber-600 dark:text-amber-400',
+                              }
+                            : {
+                                idle: 'border-violet-200/80 bg-violet-50/55 hover:bg-violet-50/90 dark:border-violet-900/60 dark:bg-violet-950/25',
+                                active:
+                                  'border-violet-500 bg-violet-50/95 ring-1 ring-violet-500/30 dark:border-violet-400 dark:bg-violet-950/45',
+                                icon: 'text-violet-600 dark:text-violet-400',
+                              };
                     return (
                       <button
                         key={kind}
@@ -1054,23 +1097,21 @@ export function MemoryPage() {
                             current === kind ? 'all' : kind,
                           )
                         }
-                        className={`rounded-xl border p-3 text-left transition-colors ${
-                          kindFilter === kind
-                            ? 'border-primary bg-primary/5'
-                            : 'border-border hover:bg-muted/50'
+                        className={`cursor-pointer rounded-xl border p-3.5 text-left transition-all ${
+                          kindFilter === kind ? kindTone.active : kindTone.idle
                         }`}
                       >
                         <div className="flex items-center justify-between">
-                          <Icon className="size-4 text-primary" />
-                          <span className="text-lg font-semibold text-foreground">
+                          <Icon className={`size-4 ${kindTone.icon}`} />
+                          <span className="font-mono text-lg font-semibold text-foreground">
                             {counts[kind]}
                             {nextCursor ? '+' : ''}
                           </span>
                         </div>
-                        <div className="mt-2 text-sm font-medium text-foreground">
+                        <div className="mt-2 text-sm font-semibold text-foreground">
                           {KIND_META[kind].label}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        <div className="mt-0.5 text-xs text-muted-foreground">
                           {KIND_META[kind].description}
                         </div>
                       </button>

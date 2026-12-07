@@ -7,6 +7,7 @@ import type {
 } from '../../../../src/bot-groups/types';
 import { BotIdentityAvatar } from '../../components/common/BotIdentityAvatar';
 import { memberIdentity } from '../../components/common/bot-avatar/product-state';
+import { getAgentProfileDisplayName } from '../../utils/agent-product';
 import { MessageDetailsSheet } from '../../components/chat/MessageDetailsSheet';
 import { api } from '../../api/client';
 import { showToast } from '../../utils/toast';
@@ -38,7 +39,9 @@ export function GroupConversationMessage({
   const author =
     message.author_kind === 'user' && message.author_id === actor
       ? '你'
-      : message.author_name;
+      : message.author_kind === 'user'
+        ? message.author_name
+        : getAgentProfileDisplayName(message.author_name);
   const member = snapshot.members.find(
     (m) => m.kind === 'bot' && m.subject_id === message.author_id,
   );
@@ -67,13 +70,17 @@ export function GroupConversationMessage({
       data-message-id={message.id}
       data-seq={message.seq}
       data-grouped={grouped}
-      className="group-message"
+      className={`group-message ${
+        message.author_kind === 'bot'
+          ? 'w-full border-b border-border/75 pb-4 mb-2'
+          : ''
+      }`}
       data-author-kind={message.author_kind}
       data-self={message.author_kind === 'user' && message.author_id === actor}
     >
       <div className="flex min-h-11 items-center justify-between gap-2 text-xs text-muted-foreground">
         {!grouped ? (
-          <span className="inline-flex items-center gap-2">
+          <span className="inline-flex min-w-0 flex-1 items-center gap-2">
             {message.author_kind === 'bot' && (
               <Link
                 to={'/bots?profile=' + encodeURIComponent(message.author_id)}
@@ -101,7 +108,10 @@ export function GroupConversationMessage({
                 />
               </Link>
             )}
-            {author}
+            <span className="font-semibold text-foreground/85">{author}</span>
+            {message.author_kind === 'bot' && (
+              <span className="h-px flex-1 bg-border/65" aria-hidden="true" />
+            )}
           </span>
         ) : (
           <span className="sr-only">{author}</span>

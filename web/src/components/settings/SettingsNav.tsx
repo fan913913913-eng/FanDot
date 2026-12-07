@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   CreditCard,
   Gauge,
   Info,
@@ -15,6 +16,7 @@ import {
   UserCog,
   UserPlus,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import {
   Sheet,
@@ -212,7 +214,14 @@ export function SettingsNav({
   return (
     <>
       {mode !== 'drawer' && (
-        <nav className="hidden w-56 shrink-0 border-r border-border bg-background px-3 py-6 min-[1101px]:sticky min-[1101px]:top-0 min-[1101px]:block min-[1101px]:h-dvh min-[1101px]:self-start min-[1101px]:overflow-y-auto">
+        <nav className="hidden w-56 shrink-0 border-r border-border bg-surface/65 px-3 py-5 min-[1101px]:sticky min-[1101px]:top-0 min-[1101px]:block min-[1101px]:h-dvh min-[1101px]:self-start min-[1101px]:overflow-y-auto">
+          <Link
+            to="/chat"
+            className="mb-4 flex min-h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-xs transition-colors hover:border-primary/40 hover:text-foreground"
+          >
+            <ArrowLeft className="size-3.5" />
+            返回对话
+          </Link>
           {navigation}
         </nav>
       )}

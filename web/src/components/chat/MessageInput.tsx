@@ -1033,8 +1033,8 @@ export function MessageInput({
           data-guide-anchor="chat-composer"
           className={
             isCompact
-              ? 'bg-surface border border-border rounded-lg'
-              : 'bg-surface rounded-2xl border border-border shadow-sm'
+              ? 'rounded-lg border border-border bg-card'
+              : 'rounded-xl border border-border bg-card'
           }
         >
           {/* Send error banner */}
@@ -1223,14 +1223,14 @@ export function MessageInput({
                       aria-label="选择思考强度"
                       title="选择思考强度（关 / 低 / 中 / 高）"
                       className={`ml-1 inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer ${
-                        thinkingEffort !== 'off'
+                        thinkingEffort !== 'off' && thinkingEffort !== 'inherit'
                           ? 'border-primary/40 bg-brand-50 font-medium text-primary'
                           : 'border-border bg-background text-muted-foreground hover:bg-surface-hover hover:text-foreground'
                       }`}
                     >
                       <Brain className="size-3.5 shrink-0" />
                       <span>
-                        {thinkingEffort === 'off'
+                        {thinkingEffort === 'off' || thinkingEffort === 'inherit'
                           ? '思考 · 关'
                           : thinkingEffort === 'low'
                             ? '思考 · 低'
@@ -1257,8 +1257,8 @@ export function MessageInput({
                       ] as const
                     ).map(([value, label]) => {
                       const selected =
-                        value === 'medium'
-                          ? thinkingEffort === 'medium' ||
+                        value === 'off'
+                          ? thinkingEffort === 'off' ||
                             thinkingEffort === 'inherit'
                           : thinkingEffort === value;
                       return (
@@ -1327,6 +1327,7 @@ export function MessageInput({
             {/* Right: one contextual primary action, matching Codex. */}
             <button
               type="button"
+              data-guide-anchor="chat-send-button"
               onClick={() => (showStop ? void handleStop() : void handleSend())}
               disabled={
                 showStop

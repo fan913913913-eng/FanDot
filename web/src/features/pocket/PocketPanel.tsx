@@ -339,7 +339,7 @@ export function PocketPanel() {
         agentId &&
         agents.find((agent) => agent.id === agentId)?.runtime_kind ===
           'pi-durable' && (
-          <div className="shrink-0 border-b p-3">
+          <>
             <DurableQueue
               key={`queue:${draftKey}`}
               jid={jid}
@@ -353,37 +353,37 @@ export function PocketPanel() {
               sessionId={agentId}
               rows={control.snapshot?.mcp_approvals ?? []}
               refresh={control.refresh}
+              approvalsOnly
             />
-          </div>
+          </>
         )}
       {knownTarget &&
         jid &&
         agentId &&
         agents.find((agent) => agent.id === agentId)?.runtime_kind ===
           'pi-coding-agent' && (
-          <div className="shrink-0 border-b p-3">
-            <SessionMcpTools
-              key={`coding-mcp:${draftKey}`}
-              jid={jid}
-              sessionId={agentId}
-              rows={[]}
-              refresh={async () => {}}
-              coding
-            />
-          </div>
+          <SessionMcpTools
+            key={`coding-mcp:${draftKey}`}
+            jid={jid}
+            sessionId={agentId}
+            rows={[]}
+            refresh={async () => {}}
+            coding
+            approvalsOnly
+          />
         )}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="bottom"
-          className="mx-auto max-h-[90dvh] max-w-2xl overflow-y-auto rounded-t-2xl pb-8"
+          className="mx-auto max-h-[90dvh] max-w-2xl overflow-y-auto rounded-t-2xl px-6 pb-8"
         >
-          <SheetHeader>
+          <SheetHeader className="px-0 pr-12">
             <SheetTitle>跨设备接续</SheetTitle>
             <SheetDescription>
               手机与电脑操作同一份服务端会话。关闭此面板不会停止任务。
             </SheetDescription>
           </SheetHeader>
-          <div className="mt-5 space-y-5">
+          <div className="mt-4 space-y-5">
             <section className="space-y-2" aria-label="当前会话接续">
               <h3 className="font-medium">
                 {knownTarget
@@ -487,6 +487,26 @@ export function PocketPanel() {
                 </p>
               </section>
             )}
+            {knownTarget &&
+              jid &&
+              agentId &&
+              (agents.find((agent) => agent.id === agentId)?.runtime_kind ===
+                'pi-durable' ||
+                agents.find((agent) => agent.id === agentId)?.runtime_kind ===
+                  'pi-coding-agent') && (
+                <section className="space-y-2 border-t pt-4" aria-label="外部工具设置">
+                  <SessionMcpTools
+                    key={`sheet-mcp:${draftKey}`}
+                    jid={jid}
+                    sessionId={agentId}
+                    rows={
+                      durable ? (control.snapshot?.mcp_approvals ?? []) : []
+                    }
+                    refresh={durable ? control.refresh : async () => {}}
+                    coding={!durable}
+                  />
+                </section>
+              )}
             <section className="space-y-2" aria-label="移动端安装和通知">
               <h3 className="font-medium">安装与通知</h3>
               <div className="flex flex-wrap gap-2">

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'sonner';
+import { SettingsCard as Section } from './SettingsCard';
 
 import { api } from '../../api/client';
 import { useAgentProfilesStore } from '../../stores/agent-profiles';
@@ -250,16 +251,12 @@ export function MainAgentCapabilitiesSection() {
   }
 
   return (
-    <section className="space-y-5 border-b border-border py-6">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">
-          模型与系统附加能力
-        </h3>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          为主智能体选择完整模型网关环境，并按来源控制 Skills 与 FanDot 附加的
-          MCP。宿主机 Skills 可独立于宿主机 Prompt 与 Rules 启用。
-        </p>
-      </div>
+    <Section
+      icon={SlidersHorizontal}
+      tone="blue"
+      title="模型与系统附加能力"
+      desc="为主智能体选择完整模型网关环境，并按来源控制 Skills 与 FanDot 附加的 MCP。宿主机 Skills 可独立于宿主机 Prompt 与 Rules 启用。"
+    >
 
       <div className="max-w-xl space-y-2">
         <label className="text-xs font-medium text-muted-foreground">
@@ -373,7 +370,7 @@ export function MainAgentCapabilitiesSection() {
           />
         </ErrorBoundary>
       )}
-    </section>
+    </Section>
   );
 }
 

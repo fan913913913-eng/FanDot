@@ -3,6 +3,15 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 
 type Mention = { id: string; name: string };
 
+function stripLeakedToolMarkup(raw: string): string {
+  const cleaned = raw
+    .replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi, '')
+    .replace(/<function_calls>[\s\S]*?(?:<\/function_calls>|$)/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return cleaned || raw;
+}
+
 /** Mention chips are presentation of authorized IDs, never dispatch controls. */
 export function ConversationMessageBody({
   content,
@@ -28,7 +37,7 @@ export function ConversationMessageBody({
     return (
       <>
         <MarkdownRenderer
-          content={content}
+          content={stripLeakedToolMarkup(content)}
           groupJid={groupJid}
           variant="chat"
         />

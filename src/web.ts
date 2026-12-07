@@ -95,6 +95,7 @@ import {
   getChannelMount,
   getJidsByFolder,
   storeMessageDirect,
+  getMessage,
   deleteUserSession,
   updateSessionLastActive,
   getAgent,
@@ -384,6 +385,158 @@ app.post('/api/messages', authMiddleware, async (c) => {
           { error: 'Durable product image input is not supported yet' },
           400,
         );
+      const {
+        isGoalProductSession,
+        activeGoalExecution,
+        goalForProductSession,
+        patchPersonalGoal,
+      } = await import('./personal-agent/goal-store.js');
+      if (isGoalProductSession(agentId) && !activeGoalExecution(agentId)) {
+        const goal = goalForProductSession(agentId);
+        if (!goal || goal.owner_user_id !== authUser.id) {
+          return c.json({ error: '当前长期委托不可访问' }, 403);
+        }
+        if (['completed', 'cancelled'].includes(goal.status)) {
+          return c.json(
+            { error: '该长期委托已结束，无法继续发送消息；如需继续推进请新建委托' },
+            409,
+          );
+        }
+        if (goal.status === 'paused') {
+          return c.json(
+            { error: '该长期委托已暂停，请先在「我的工作」点击「继续」恢复' },
+            409,
+          );
+        }
+        if (goal.budget_used_runs >= goal.budget_max_runs) {
+          return c.json(
+            {
+              error:
+                '该长期委托的执行轮次预算已用完，请在「我的工作」核对完成或提高预算',
+            },
+            409,
+          );
+        }
+        const trimmed = content.trim();
+        const agentChatJid = `${chatJid}#agent:${agentId}`;
+        const userMsgId = `goal-feedback:${requestId}`;
+        const existing = getMessage(agentChatJid, userMsgId);
+        const userTs = new Date().toISOString();
+        if (!existing) {
+          const senderName = authUser.display_name || authUser.username;
+          storeMessageDirect(
+            userMsgId,
+            agentChatJid,
+            authUser.id,
+            senderName,
+            trimmed,
+            userTs,
+            false,
+          );
+          broadcastNewMessage(
+            agentChatJid,
+            {
+              id: userMsgId,
+              chat_jid: agentChatJid,
+              sender: authUser.id,
+              sender_name: senderName,
+              content: trimmed,
+              timestamp: userTs,
+              is_from_me: false,
+            },
+            agentId,
+          );
+          let updatedGoal = goal;
+          try {
+            updatedGoal = patchPersonalGoal(authUser.id, goal.id, {
+              expected_revision: goal.revision,
+              next_action: trimmed.slice(0, 4000),
+            });
+          } catch (patchError) {
+            logger.warn(
+              { goalId: goal.id, err: patchError },
+              'Failed to sync goal next_action from chat feedback',
+            );
+          }
+          const replyId = `goal-feedback-reply:${requestId}`;
+          void (async () => {
+            try {
+              const { generateGoalFeedbackReply } =
+                await import('./personal-agent/goal-feedback-reply.js');
+              const { text, tokenUsage } = await generateGoalFeedbackReply({
+                sessionId: agentId,
+                ownerId: authUser.id,
+                goal: updatedGoal,
+                agentChatJid,
+                userMessageId: userMsgId,
+                userMessage: trimmed,
+              });
+              const replyTs = new Date().toISOString();
+              storeMessageDirect(
+                replyId,
+                agentChatJid,
+                'pi-durable',
+                ASSISTANT_NAME,
+                text,
+                replyTs,
+                true,
+                tokenUsage ? { tokenUsage } : undefined,
+              );
+              broadcastNewMessage(
+                agentChatJid,
+                {
+                  id: replyId,
+                  chat_jid: agentChatJid,
+                  sender: 'pi-durable',
+                  sender_name: ASSISTANT_NAME,
+                  content: text,
+                  timestamp: replyTs,
+                  is_from_me: true,
+                  token_usage: tokenUsage,
+                },
+                agentId,
+              );
+            } catch (replyError) {
+              logger.warn(
+                { goalId: goal.id, sessionId: agentId, err: replyError },
+                'Failed to generate LLM reply for goal feedback',
+              );
+              const errMsg =
+                replyError instanceof Error ? replyError.message : '模型请求失败';
+              const fallbackTs = new Date().toISOString();
+              const fallbackText = `模型暂时未能完成本次回复（${errMsg}），但你的反馈已保存为下一轮推进要求。`;
+              storeMessageDirect(
+                replyId,
+                agentChatJid,
+                'pi-durable',
+                ASSISTANT_NAME,
+                fallbackText,
+                fallbackTs,
+                true,
+              );
+              broadcastNewMessage(
+                agentChatJid,
+                {
+                  id: replyId,
+                  chat_jid: agentChatJid,
+                  sender: 'pi-durable',
+                  sender_name: ASSISTANT_NAME,
+                  content: fallbackText,
+                  timestamp: fallbackTs,
+                  is_from_me: true,
+                },
+                agentId,
+              );
+            }
+          })();
+        }
+        return c.json({
+          success: true,
+          messageId: userMsgId,
+          timestamp: userTs,
+          disposition: 'started',
+        });
+      }
       try {
         const receipt = await getProductRuntimeService().submit(
           agentId,
@@ -1871,6 +2024,17 @@ function setupWebSocket(server: any): WebSocketServer {
         }
 
         const msg: WsMessageIn = JSON.parse(data.toString());
+
+        if (msg.type === 'ping') {
+          if (ws.readyState === WebSocket.OPEN) {
+            const pong: WsMessageOut =
+              typeof msg.ts === 'number'
+                ? { type: 'pong', ts: msg.ts }
+                : { type: 'pong' };
+            ws.send(JSON.stringify(pong));
+          }
+          return;
+        }
 
         const sendWsError = (error: string, chatJid?: string) => {
           const msg: WsMessageOut = { type: 'ws_error', error, chatJid };

@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Loader2, RotateCcw } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Loader2,
+  RotateCcw,
+  ServerCog,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import { api } from '../../api/client';
@@ -12,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { SettingsCard as Section } from './SettingsCard';
 import type { HostIntegrationSettings, SystemSettings } from './types';
 import { getErrorMessage } from './types';
 
@@ -397,23 +407,16 @@ export function SystemSettingsSection({
   }
 
   return (
-    <div>
-      <p className="text-sm leading-6 text-muted-foreground">
-        {scope === 'runtime' && '管理工作区运行边界、日志和执行容量。'}
-        {scope === 'security' && '管理登录与注册请求的认证限流策略。'}
-      </p>
-
-      <div className="mt-6 divide-y divide-border">
+    <div className="space-y-5">
+      <div className="space-y-5">
         {activeGroups.map((group) => (
-          <section key={group.title} className="py-6 first:pt-0">
-            <header className="mb-5 max-w-2xl">
-              <h2 className="text-base font-semibold text-foreground">
-                {group.title}
-              </h2>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {group.description}
-              </p>
-            </header>
+          <Section
+            key={group.title}
+            icon={scope === 'security' ? Shield : SlidersHorizontal}
+            tone={scope === 'security' ? 'amber' : 'blue'}
+            title={group.title}
+            desc={group.description}
+          >
             <div className="divide-y divide-border/70">
               {group.fields.map((field) => (
                 <NumberSettingField
@@ -436,37 +439,34 @@ export function SystemSettingsSection({
                 />
               ))}
             </div>
-          </section>
+          </Section>
         ))}
       </div>
 
       {scope === 'runtime' && (
-        <section className="border-t border-border py-6">
-          <header className="mb-5 max-w-2xl">
-            <h2 className="text-base font-semibold text-foreground">
-              额度墙回退模型
-            </h2>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              主模型在一轮里撞到账号用量上限（如「You've reached your Fable 5
-              limit」）时，用该模型在同一轮无缝重跑一次，上限通知不外发给用户。填模型别名或完整
-              ID（如 <code>opus</code>、<code>claude-opus-4-8</code>
-              ）。留空关闭，保留原行为。同一 OAuth
-              账号下不同模型有独立额度桶，因此 fable→opus
-              这类回退无需额外配置第二个 provider。
-            </p>
-          </header>
+        <Section
+          icon={Sparkles}
+          tone="violet"
+          title="额度墙回退模型"
+          desc="主模型在一轮里撞到账号用量上限时，用该模型在同一轮无缝重跑一次，上限通知不外发给用户。留空关闭。"
+        >
+          <p className="text-xs leading-5 text-muted-foreground">
+            填模型别名或完整 ID（如 <code>opus</code>、
+            <code>claude-opus-4-8</code>）。同一 OAuth
+            账号下不同模型有独立额度桶，因此这类回退无需额外配置第二个 provider。
+          </p>
           <Input
             type="text"
             value={fallbackModel}
             onChange={(e) => setFallbackModel(e.target.value)}
             placeholder="留空 = 关闭（如 opus / claude-opus-4-8）"
-            className="max-w-xs"
+            className="max-w-sm bg-background"
             aria-label="额度墙回退模型"
           />
-        </section>
+        </Section>
       )}
 
-      <div className="sticky bottom-0 z-10 -mx-4 mt-2 flex min-h-16 items-center justify-between gap-4 border-t border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+      <div className="sticky bottom-0 z-10 flex min-h-16 items-center justify-between gap-4 rounded-xl border border-border bg-card/95 px-4 py-3 shadow-card backdrop-blur supports-[backdrop-filter]:bg-card/85">
         <p className="text-xs text-muted-foreground" aria-live="polite">
           {dirty ? '有尚未保存的系统参数' : '系统参数已保存'}
         </p>
@@ -622,15 +622,24 @@ export function HostIntegrationSettingsSection({
   };
 
   return (
-    <div>
+    <div className="space-y-5">
       {scope === 'host' && (
-        <div className="rounded-lg border border-warning/30 bg-warning-bg px-4 py-3 text-xs leading-5 text-warning">
+        <div className="rounded-xl border border-warning/30 bg-warning-bg px-4 py-3 text-xs leading-5 text-warning">
           这些设置会读取宿主机文件，只对系统管理员开放。自定义智能体
           是否继承宿主机 Claude Code 配置，请在对应智能体的设置中管理。
         </div>
       )}
 
-      <section className="mt-6 space-y-6">
+      <Section
+        icon={ServerCog}
+        tone={scope === 'main-agent' ? 'violet' : 'amber'}
+        title={scope === 'main-agent' ? '上下文继承与自动压缩' : '宿主机运行与目录集成'}
+        desc={
+          scope === 'main-agent'
+            ? '控制主 FanDot 是否继承宿主机配置以及上下文窗口自动压缩策略'
+            : '配置管理员纯宿主机模式、外部 Claude 目录与 Plugin Catalog 扫描'
+        }
+      >
         {scope === 'main-agent' && (
           <>
             <div className="flex min-h-16 items-start justify-between gap-6">
@@ -894,14 +903,14 @@ export function HostIntegrationSettingsSection({
             <div className="grid gap-2 border-t border-border pt-6 sm:grid-cols-2">
               <Link
                 to="/capabilities/mcp"
-                className="flex min-h-11 items-center justify-between rounded-lg border border-border px-3 text-sm font-medium text-foreground hover:bg-muted"
+                className="flex min-h-11 items-center justify-between rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover"
               >
                 导入宿主机 MCP 副本
                 <ArrowRight className="size-4 text-muted-foreground" />
               </Link>
               <Link
                 to="/capabilities/plugins"
-                className="flex min-h-11 items-center justify-between rounded-lg border border-border px-3 text-sm font-medium text-foreground hover:bg-muted"
+                className="flex min-h-11 items-center justify-between rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover"
               >
                 查看共享 Plugin Catalog
                 <ArrowRight className="size-4 text-muted-foreground" />
@@ -909,24 +918,24 @@ export function HostIntegrationSettingsSection({
             </div>
           </>
         )}
-      </section>
 
-      <div className="mt-6 flex justify-end border-t border-border pt-4">
-        <Button
-          onClick={() => void handleSave()}
-          disabled={
-            saving ||
-            !dirty ||
-            (scope === 'main-agent' && !!mainAutoCompactError)
-          }
-          className="min-h-11"
-        >
-          {saving && (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          )}
-          {scope === 'main-agent' ? '保存主智能体设置' : '保存宿主机设置'}
-        </Button>
-      </div>
+        <div className="flex justify-end border-t border-border pt-4">
+          <Button
+            onClick={() => void handleSave()}
+            disabled={
+              saving ||
+              !dirty ||
+              (scope === 'main-agent' && !!mainAutoCompactError)
+            }
+            className="min-h-11"
+          >
+            {saving && (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            )}
+            {scope === 'main-agent' ? '保存主智能体设置' : '保存宿主机设置'}
+          </Button>
+        </div>
+      </Section>
     </div>
   );
 }

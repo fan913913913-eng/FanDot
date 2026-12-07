@@ -48,10 +48,12 @@ import { RenameDialog } from '../chat/RenameDialog';
 import { SkeletonCardList } from '@/components/common/Skeletons';
 import { cn } from '@/lib/utils';
 import { productNavItems, productNavActive, workRailPath } from './nav-items';
+import { OPEN_COMMAND_PALETTE_EVENT } from './QuickCommandPalette';
 import { useGoalsAvailability } from '../../stores/goals';
 import { compareByLastActivity } from '../../utils/group-utils';
 import {
   getAgentNavigationTargets,
+  getAgentProfileDisplayName,
   getPrimaryAgentWorkspaceRows,
   groupWorkspacesByAgent,
   isAgentSectionCollapsible,
@@ -265,6 +267,16 @@ export function UnifiedSidebar({
     navigate(`/chat/${encodeURIComponent(sessionTargetGroup.folder)}?new=1`);
   };
 
+  const handleLogoNewSession = () => {
+    const target = homeGroup ?? sessionTargetGroup;
+    if (target && target.can_modify) {
+      selectGroup(target.jid);
+      navigate(`/chat/${encodeURIComponent(target.folder)}?new=1`);
+      return;
+    }
+    navigate(BOT_FIRST_HOME_ENABLED ? '/bots?new=1' : '/chat?new=1');
+  };
+
   const renderAgentSection = (section: (typeof agentSections)[number]) => {
     const { directGroup, workspaces } = getAgentNavigationTargets(section);
     return (
@@ -375,10 +387,18 @@ export function UnifiedSidebar({
           )}
         >
           <div className="product-brand">
-            <img src={appIconUrl} alt="" />
-            <span className="min-w-0 flex-1 truncate">
-              {productAppName(appearance?.appName)}
-            </span>
+            <button
+              type="button"
+              onClick={handleLogoNewSession}
+              title="回到主页并新建会话"
+              aria-label="回到主页并新建会话"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg py-1 text-left transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <img src={appIconUrl} alt="" />
+              <span className="min-w-0 flex-1 truncate">
+                {productAppName(appearance?.appName)}
+              </span>
+            </button>
             {!collapsed && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -449,21 +469,27 @@ export function UnifiedSidebar({
             <div className="conversation-search">
               <button
                 type="button"
-                aria-label="Dot 和对话"
-                onClick={quickBot?.browse}
-                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm text-muted-foreground"
+                aria-label="快速跳转与搜索 (Ctrl+K)"
+                title="快速跳转页面、搜索 Dot 或执行命令 (⌘K / Ctrl+K)"
+                onClick={() =>
+                  window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))
+                }
+                className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-left text-xs text-muted-foreground shadow-card transition-colors hover:border-primary/40 hover:text-foreground"
               >
-                <Search size={16} />
-                <span className="truncate">Dot 和对话</span>
+                <Search size={14} className="shrink-0" />
+                <span className="truncate">快速跳转 / 搜索…</span>
+                <kbd className="ml-auto shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  ⌘K
+                </kbd>
               </button>
               <button
                 data-guide-anchor="sidebar-new-dot"
                 aria-label="新建 Dot"
                 title="新建 Dot 或群聊"
                 onClick={quickBot?.show}
-                className="product-icon-action"
+                className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-card text-muted-foreground shadow-card transition-colors hover:border-primary/40 hover:text-foreground"
               >
-                <Plus size={18} />
+                <Plus size={16} />
               </button>
             </div>
           )}
@@ -476,7 +502,7 @@ export function UnifiedSidebar({
                   ? 'page'
                   : undefined
               }
-              title={`在「${sessionTargetGroup.is_my_home ? (sessionTargetGroup.agent_profile_name || chief?.name || '当前 Dot') : sessionTargetGroup.name}」中开启一段全新上下文会话`}
+              title={`在「${getAgentProfileDisplayName(sessionTargetGroup.is_my_home ? sessionTargetGroup.agent_profile_name || chief?.name : sessionTargetGroup.name)}」中开启一段全新上下文会话`}
               className={cn(
                 'mb-1 flex min-h-10 w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
                 isViewingTargetWorkspace && isDraftNewSession
@@ -487,11 +513,11 @@ export function UnifiedSidebar({
               <SquarePen size={16} className="shrink-0 text-primary" />
               <span className="truncate">新会话</span>
               <span className="ml-auto max-w-[96px] truncate text-[11px] font-normal text-muted-foreground">
-                {sessionTargetGroup.is_my_home
-                  ? sessionTargetGroup.agent_profile_name ||
-                    chief?.name ||
-                    '主助手'
-                  : sessionTargetGroup.name}
+                {getAgentProfileDisplayName(
+                  sessionTargetGroup.is_my_home
+                    ? sessionTargetGroup.agent_profile_name || chief?.name
+                    : sessionTargetGroup.name,
+                )}
               </span>
             </button>
           )}
@@ -644,7 +670,7 @@ export function UnifiedSidebar({
                       className="product-nav-link !min-h-8 !py-1.5"
                       to={'/bot-groups/' + group.id}
                     >
-                      <MessageCircle />
+                      <MessageCircle className="text-violet-600 dark:text-violet-400" />
                       <span className="truncate">{group.name}</span>
                     </NavLink>
                   ))}
@@ -678,7 +704,7 @@ export function UnifiedSidebar({
                       size="sm"
                     />
                     <span className="min-w-0 flex-1 truncate">
-                      {profile.name}
+                      {getAgentProfileDisplayName(profile.name)}
                     </span>
                   </Link>
                 ))}
@@ -725,7 +751,7 @@ export function UnifiedSidebar({
                 : undefined
             }
           >
-            <Target />
+            <Target className="text-blue-600 dark:text-blue-400" />
             <span className="nav-label">我的工作</span>
           </Link>
           <Link
@@ -742,7 +768,7 @@ export function UnifiedSidebar({
                 : undefined
             }
           >
-            <Bell />
+            <Bell className="text-amber-600 dark:text-amber-400" />
             <span className="nav-label">需要你处理</span>
             {secondary.owner === user?.id &&
               secondary.attention !== null &&

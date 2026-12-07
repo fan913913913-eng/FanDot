@@ -1,6 +1,32 @@
 import { create } from 'zustand';
+import type { GoalStatus } from './goals';
 
-export type GuidedMissionId = 'personal-loop' | 'team-collab';
+export type GuidedMissionId =
+  | 'personal-loop'
+  | 'team-collab'
+  | 'long-term-goal';
+
+export interface GuidedGoalDraft {
+  title: string;
+  objective: string;
+  criteria: string;
+  next_action: string;
+  budget: number;
+}
+
+export const LONG_TERM_GOAL_SAMPLE_DRAFT: GuidedGoalDraft = {
+  title: '7 天攻克 TypeScript 工程实战',
+  objective:
+    '在 7 天内系统掌握「TypeScript 工程实战」（可替换为任意本周想攻克的技能），按天推进每日学习与练习，每轮通过成果卡片提交精炼的当日计划与复盘供我核验，并根据每天的完成情况与卡点动态调整次日安排。',
+  criteria: [
+    '每天提交一份精炼可执行的阶段成果卡片（含当日学习重点、1 个 30-60 分钟练习与自测清单），供我审核批准',
+    '每天对照前一日进展与卡点复盘，未完成或薄弱项并入次日计划并重新平衡时长',
+    '第 7 天汇总本周薄弱点速查表与最终复盘成果，经我核对确认后完成目标',
+  ].join('\n'),
+  next_action:
+    '先列出 7 天主题简表，并直接提交 Day 1 成果卡片（以 `# Day 1：...` 开头，包含学习重点、1 个实战练习与自测清单）供我审阅',
+  budget: 7,
+};
 
 export interface GuidedStepDef {
   id: string;
@@ -36,7 +62,7 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
         shortTitle: '写入规则',
         title: '教米饭记住你的日程规则',
         instruction:
-          '点「填入示例」或自己改时间后发出去，米饭会真实把规则写入工作区长期记忆。',
+          '点下方「填入示例」（或自己改时间），再点击输入框右下角的发送按钮（↑），米饭会调用大模型把规则真实写入工作区长期记忆。',
         samplePrompt:
           '你好米饭，我是小范。请记住我的日程规则：周四 14:00-15:00 是固定组会；重要面试或汇报前至少留 60 分钟准备，任何对外确认发送前都必须先让我过目。',
         composerTarget: 'chat',
@@ -83,7 +109,7 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
         shortTitle: '落盘与跟进',
         title: '把安排写入文件并建跟进任务',
         instruction:
-          '让米饭把确认事项写入工作区文件 interview-followup.md，并创建一个真实跟进任务。',
+          '点「填入示例」并发送，米饭会把确认事项真实写入当前工作区根目录的 interview-followup.md（稍后在会话最右上角「展开上下文面板 → 项目文件」里可直接查看），同时创建一个真实跟进任务。',
         samplePrompt:
           '请把周四面试的确认安排和待核对事项写入工作区文件 interview-followup.md，并创建一个明天提醒我检查对方是否最终确认的跟进任务。',
         composerTarget: 'chat',
@@ -91,9 +117,9 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
       {
         id: 'inspect-files',
         shortTitle: '核验项目文件',
-        title: '打开右侧「项目文件」看真实落盘结果',
+        title: '打开右上角「项目文件」看 interview-followup.md',
         instruction:
-          '点右上角高亮按钮展开上下文面板，在「项目文件」里直接点开刚生成的 interview-followup.md 核验内容。',
+          '点击会话最右上角高亮的「展开上下文面板」图标，在右侧弹出的「项目文件」列表中即可看到并点开刚生成的 interview-followup.md。',
       },
       {
         id: 'inspect-work-and-reload',
@@ -144,6 +170,68 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
       },
     ],
   },
+  'long-term-goal': {
+    id: 'long-term-goal',
+    badge: '长目标委托',
+    title: '7 天攻克一项技能：每日推进与动态纠偏',
+    subtitle:
+      '签下 7 天每日推进契约（预算 7 轮）→ 自动跑 Day 1 并审批成果 → 反馈卡点 → 推进 Day 2 验跨天纠偏 → 暂停/继续与 F5 常驻验真。',
+    durationLabel: '约 4 分钟',
+    steps: [
+      {
+        id: 'open-work',
+        shortTitle: '进入工作台',
+        title: '打开「我的工作」长目标工作台',
+        instruction:
+          '普通聊天适合一问一答；跨多天推进、需要每日打卡与预算上限的目标，点左侧高亮的「我的工作」签成长期委托。',
+      },
+      {
+        id: 'create-goal',
+        shortTitle: '签 7 天契约',
+        title: '新建一个 7 天每日推进目标',
+        instruction:
+          '点「填入 7 天示例」会自动打开抽屉并填好目标、每日完成条件与 7 轮预算（主题可改成你本周真想学的），核对后点「创建委托」。',
+      },
+      {
+        id: 'approve-day1',
+        shortTitle: '批准 Day 1',
+        title: '进入专属会话，批准 Day 1 阶段成果',
+        instruction:
+          '创建后已自动启动 Day 1（1/7 轮）！先进入专属会话等待 Day 1 成果卡片出现，核对内容后点击「批准此产物」完成本轮审批。',
+      },
+      {
+        id: 'feedback-day1',
+        shortTitle: '反馈卡点',
+        title: '发送 Day 1 卡点反馈，给 Day 2 接力',
+        instruction:
+          'Day 1 成果已批准！点「填入 Day 1 反馈示例」（或写下你自己的真实卡点），再点击右下角发送按钮（↑）发出，让米饭结合卡点重排 Day 2。',
+        samplePrompt:
+          'Day 1 我完成了 70%，基础类型没问题，但在泛型约束和类型推断这块卡住了；明天 Day 2 工作较忙只有 40 分钟，请结合这个卡点重排 Day 2 的学习与练习。',
+        composerTarget: 'chat',
+      },
+      {
+        id: 'advance-day2',
+        shortTitle: '推进 Day 2',
+        title: '回「我的工作」点「继续」推进 Day 2',
+        instruction:
+          'Day 1 成果已审批留档，目标停在等待你决定下一步。点高亮的「继续」（或「开始执行」）发起 Day 2（2/7 轮），Dot 会在同一专属会话里接住前一日成果与卡点动态重排。',
+      },
+      {
+        id: 'control-and-reload',
+        shortTitle: '控节奏与验真',
+        title: '体验暂停 / 继续，并按 F5 刷新验证常驻',
+        instruction:
+          '长目标随时可控：试试点一下「暂停」再点「继续」，再按一次 F5 刷新页面，验证 7 天目标、2/7 预算与执行记录完全不丢。',
+      },
+      {
+        id: 'wrap-up',
+        shortTitle: '长留或签收',
+        title: '留着本周真用，或「核对并完成」体验收尾',
+        instruction:
+          '这个 7 天目标可以直接留在「我的工作」里接下来几天按天真推；如果只是试用，也可以点「核对并完成」体验签收闭环，并在底部将成果转存长期记忆。',
+      },
+    ],
+  },
 };
 
 const STORAGE_KEY = 'fandot.guided_mission.v2';
@@ -155,6 +243,31 @@ export interface PendingComposerPrefill {
   text: string;
 }
 
+export interface PendingGoalPrefill {
+  id: number;
+  draft: GuidedGoalDraft;
+}
+
+function isValidMissionId(value: unknown): value is GuidedMissionId {
+  return (
+    value === 'personal-loop' ||
+    value === 'team-collab' ||
+    value === 'long-term-goal'
+  );
+}
+
+function isReloadStep(
+  missionId: GuidedMissionId | null,
+  stepIndex: number,
+): boolean {
+  if (!missionId) return false;
+  const step = GUIDED_MISSIONS[missionId].steps[stepIndex];
+  return (
+    (missionId === 'personal-loop' && step?.id === 'inspect-work-and-reload') ||
+    (missionId === 'long-term-goal' && step?.id === 'control-and-reload')
+  );
+}
+
 interface PersistedMissionState {
   activeMissionId: GuidedMissionId | null;
   stepIndex: number;
@@ -163,6 +276,8 @@ interface PersistedMissionState {
   reloadArmedBootToken: string | null;
   reloadVerified: boolean;
   lastChatUrl: string | null;
+  guidedGoalId: string | null;
+  guidedGoalSessionId: string | null;
 }
 
 function loadPersisted(): PersistedMissionState {
@@ -174,17 +289,17 @@ function loadPersisted(): PersistedMissionState {
     reloadArmedBootToken: null,
     reloadVerified: false,
     lastChatUrl: null,
+    guidedGoalId: null,
+    guidedGoalSessionId: null,
   };
   if (typeof window === 'undefined') return fallback;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedMissionState>;
-    const activeMissionId =
-      parsed.activeMissionId === 'personal-loop' ||
-      parsed.activeMissionId === 'team-collab'
-        ? parsed.activeMissionId
-        : null;
+    const activeMissionId = isValidMissionId(parsed.activeMissionId)
+      ? parsed.activeMissionId
+      : null;
     const maxStep = activeMissionId
       ? GUIDED_MISSIONS[activeMissionId].steps.length - 1
       : 0;
@@ -193,20 +308,15 @@ function loadPersisted(): PersistedMissionState {
         ? Math.max(0, Math.min(maxStep, Math.floor(parsed.stepIndex)))
         : 0;
     const completedMissions = Array.isArray(parsed.completedMissions)
-      ? parsed.completedMissions.filter(
-          (id): id is GuidedMissionId =>
-            id === 'personal-loop' || id === 'team-collab',
-        )
+      ? parsed.completedMissions.filter(isValidMissionId)
       : [];
     const reloadArmedBootToken =
       typeof parsed.reloadArmedBootToken === 'string'
         ? parsed.reloadArmedBootToken
         : null;
-    const lastStepIdx = GUIDED_MISSIONS['personal-loop'].steps.length - 1;
     const reloadVerified =
       parsed.reloadVerified === true ||
-      (activeMissionId === 'personal-loop' &&
-        stepIndex === lastStepIdx &&
+      (isReloadStep(activeMissionId, stepIndex) &&
         reloadArmedBootToken !== null &&
         reloadArmedBootToken !== BOOT_TOKEN);
     return {
@@ -218,6 +328,12 @@ function loadPersisted(): PersistedMissionState {
       reloadVerified,
       lastChatUrl:
         typeof parsed.lastChatUrl === 'string' ? parsed.lastChatUrl : null,
+      guidedGoalId:
+        typeof parsed.guidedGoalId === 'string' ? parsed.guidedGoalId : null,
+      guidedGoalSessionId:
+        typeof parsed.guidedGoalSessionId === 'string'
+          ? parsed.guidedGoalSessionId
+          : null,
     };
   } catch {
     return fallback;
@@ -235,6 +351,9 @@ function savePersisted(state: PersistedMissionState): void {
 
 interface GuidedMissionStore extends PersistedMissionState {
   pendingPrefill: PendingComposerPrefill | null;
+  pendingGoalPrefill: PendingGoalPrefill | null;
+  guidedGoalStatus: GoalStatus | null;
+  guidedGoalHasActiveRun: boolean;
   startMission: (id: GuidedMissionId) => void;
   setStepIndex: (index: number) => void;
   nextStep: () => void;
@@ -244,8 +363,22 @@ interface GuidedMissionStore extends PersistedMissionState {
   dismissMission: () => void;
   armReloadCheck: () => void;
   setLastChatUrl: (url: string) => void;
+  setGuidedGoalId: (goalId: string | null) => void;
+  syncGuidedGoalState: (
+    goalId: string,
+    status: GoalStatus,
+    hasActiveRun: boolean,
+    sessionId?: string | null,
+  ) => void;
+  notifyGoalEvent: (
+    event: 'created' | 'approved' | 'executed' | 'completed',
+    goalId?: string,
+    sessionId?: string | null,
+  ) => void;
   queuePrefill: (target: 'chat' | 'group', text: string) => void;
   consumePrefill: (target: 'chat' | 'group') => PendingComposerPrefill | null;
+  queueGoalPrefill: (draft: GuidedGoalDraft) => void;
+  consumeGoalPrefill: () => PendingGoalPrefill | null;
 }
 
 const initial = loadPersisted();
@@ -260,12 +393,17 @@ function persistSnapshot(state: GuidedMissionStore): void {
     reloadArmedBootToken: state.reloadArmedBootToken,
     reloadVerified: state.reloadVerified,
     lastChatUrl: state.lastChatUrl,
+    guidedGoalId: state.guidedGoalId,
+    guidedGoalSessionId: state.guidedGoalSessionId,
   });
 }
 
 export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
   ...initial,
   pendingPrefill: null,
+  pendingGoalPrefill: null,
+  guidedGoalStatus: null,
+  guidedGoalHasActiveRun: false,
 
   startMission: (id) => {
     set({
@@ -274,6 +412,10 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
       minimized: false,
       reloadArmedBootToken: null,
       reloadVerified: false,
+      guidedGoalId: null,
+      guidedGoalSessionId: null,
+      guidedGoalStatus: null,
+      guidedGoalHasActiveRun: false,
     });
     persistSnapshot(get());
   },
@@ -285,10 +427,9 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
     const clamped = Math.max(0, Math.min(maxStep, index));
     set({
       stepIndex: clamped,
-      reloadArmedBootToken:
-        activeMissionId === 'personal-loop' && clamped === maxStep
-          ? BOOT_TOKEN
-          : get().reloadArmedBootToken,
+      reloadArmedBootToken: isReloadStep(activeMissionId, clamped)
+        ? BOOT_TOKEN
+        : get().reloadArmedBootToken,
     });
     persistSnapshot(get());
   },
@@ -304,10 +445,9 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
     const next = stepIndex + 1;
     set({
       stepIndex: next,
-      reloadArmedBootToken:
-        activeMissionId === 'personal-loop' && next === steps.length - 1
-          ? BOOT_TOKEN
-          : get().reloadArmedBootToken,
+      reloadArmedBootToken: isReloadStep(activeMissionId, next)
+        ? BOOT_TOKEN
+        : get().reloadArmedBootToken,
     });
     persistSnapshot(get());
   },
@@ -337,6 +477,7 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
       completedMissions: nextCompleted,
       reloadArmedBootToken: null,
       reloadVerified: false,
+      guidedGoalId: null,
     });
     persistSnapshot(get());
   },
@@ -348,6 +489,7 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
       minimized: false,
       reloadArmedBootToken: null,
       reloadVerified: false,
+      guidedGoalId: null,
     });
     persistSnapshot(get());
   },
@@ -364,6 +506,67 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
     persistSnapshot(get());
   },
 
+  setGuidedGoalId: (goalId) => {
+    if (get().guidedGoalId === goalId) return;
+    set({ guidedGoalId: goalId });
+    persistSnapshot(get());
+  },
+
+  syncGuidedGoalState: (goalId, status, hasActiveRun, sessionId) => {
+    const state = get();
+    if (state.activeMissionId !== 'long-term-goal') return;
+    if (state.guidedGoalId && state.guidedGoalId !== goalId) return;
+    const nextSessionId = sessionId ?? state.guidedGoalSessionId;
+    if (
+      state.guidedGoalStatus === status &&
+      state.guidedGoalHasActiveRun === hasActiveRun &&
+      state.guidedGoalSessionId === nextSessionId
+    ) {
+      return;
+    }
+    set({
+      guidedGoalId: state.guidedGoalId ?? goalId,
+      guidedGoalSessionId: nextSessionId,
+      guidedGoalStatus: status,
+      guidedGoalHasActiveRun: hasActiveRun,
+    });
+    if (nextSessionId !== state.guidedGoalSessionId) {
+      persistSnapshot(get());
+    }
+  },
+
+  notifyGoalEvent: (event, goalId, sessionId) => {
+    const { activeMissionId, stepIndex } = get();
+    if (activeMissionId !== 'long-term-goal') return;
+    const step = GUIDED_MISSIONS['long-term-goal'].steps[stepIndex];
+    if (event === 'created') {
+      if (goalId || sessionId) {
+        set({
+          ...(goalId ? { guidedGoalId: goalId } : {}),
+          ...(sessionId ? { guidedGoalSessionId: sessionId } : {}),
+        });
+      }
+      if (step?.id === 'open-work' || step?.id === 'create-goal') {
+        get().setStepIndex(2);
+      } else {
+        persistSnapshot(get());
+      }
+      return;
+    }
+    if (event === 'approved' && step?.id === 'approve-day1') {
+      get().setStepIndex(3);
+      return;
+    }
+    if (event === 'executed' && step?.id === 'advance-day2') {
+      if (goalId) set({ guidedGoalId: goalId });
+      get().setStepIndex(5);
+      return;
+    }
+    if (event === 'completed' && step?.id === 'wrap-up') {
+      get().finishMission();
+    }
+  },
+
   queuePrefill: (target, text) => {
     prefillCounter += 1;
     set({ pendingPrefill: { id: prefillCounter, target, text } });
@@ -373,6 +576,18 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
     const pending = get().pendingPrefill;
     if (!pending || pending.target !== target) return null;
     set({ pendingPrefill: null });
+    return pending;
+  },
+
+  queueGoalPrefill: (draft) => {
+    prefillCounter += 1;
+    set({ pendingGoalPrefill: { id: prefillCounter, draft } });
+  },
+
+  consumeGoalPrefill: () => {
+    const pending = get().pendingGoalPrefill;
+    if (!pending) return null;
+    set({ pendingGoalPrefill: null });
     return pending;
   },
 }));

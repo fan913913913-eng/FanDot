@@ -171,10 +171,25 @@ export function SettingsPage() {
   };
 
   const sectionDescription: Partial<Record<SettingsTab, string>> = {
+    'device-control':
+      '连接本机设备后，可在会话中为选定工具授权；设备离线或未授权时不会执行操作。',
+    profile: '管理你的登录用户名、显示名称与个人头像。',
+    'mem0-private':
+      '管理 Dot 私聊的跨会话记忆连接与每个 Dot 的单独召回、提取授权。',
+    preferences: '配置外观主题、字体风格、桌面通知与消息发送偏好。',
+    'my-channels': '接入外部消息渠道账号，并配置群聊默认响应与已接入会话绑定。',
+    security: '修改登录密码、管理当前账户的已登录设备会话与安全登出。',
+    observability:
+      '连接 Langfuse 查看受限运行指标与调用追踪，不导出对话正文或记忆内容。',
+    appearance: '自定义站点名称与品牌标识，不影响智能体自身名称。',
+    claude: '管理模型提供商连接、默认模型与健康状态。',
     'main-agent':
-      '管理主智能体的头像、系统附加能力、宿主机配置继承和上下文压缩策略。',
+      '管理主智能体的头像、默认模型、系统附加能力、宿主机配置继承和上下文压缩策略。',
+    system: '管理工作区运行边界、日志保留、执行容量与额度墙回退模型。',
     'host-integration':
-      '管理宿主机 Claude 目录以及共享 Plugin Catalog 的来源。',
+      '管理宿主机 Claude 目录、管理员纯宿主机模式以及共享 Plugin Catalog 来源。',
+    registration: '控制用户注册开放状态、邀请码要求与认证限流策略。',
+    about: '查看 FanDot（米饭）的版本信息、核心设计与问题反馈入口。',
   };
 
   const legacyRoute =
@@ -222,20 +237,20 @@ export function SettingsPage() {
           </>
         ) : (
           <div className="px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-            <div className="mx-auto max-w-6xl">
-              <header className="mb-6">
+            <div className="mx-auto max-w-4xl space-y-5">
+              <header className="border-b border-border/75 pb-4">
                 <h1 className="product-page-title">
                   {sectionTitle[activeTab]}
                 </h1>
                 {sectionDescription[activeTab] && (
-                  <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
+                  <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">
                     {sectionDescription[activeTab]}
                   </p>
                 )}
               </header>
 
               {mustChangePassword && (
-                <div className="mb-6 rounded-xl border border-warning/20 bg-warning-bg px-4 py-3 text-sm text-warning">
+                <div className="rounded-xl border border-warning/20 bg-warning-bg px-4 py-3 text-sm text-warning">
                   检测到首次登录或管理员重置密码，请先在“安全与设备”中修改密码；完成前其他设置暂不可用。
                 </div>
               )}
@@ -244,16 +259,14 @@ export function SettingsPage() {
                 <SystemSettingsSection scope="runtime" />
               ) : activeTab === 'main-agent' ||
                 activeTab === 'host-integration' ? (
-                <div>
+                <div className="space-y-5">
                   {activeTab === 'main-agent' && <MainAgentIdentitySection />}
                   {activeTab === 'main-agent' && (
                     <MainAgentCapabilitiesSection />
                   )}
-                  <div className={activeTab === 'main-agent' ? 'pt-6' : ''}>
-                    <HostIntegrationSettingsSection
-                      scope={activeTab === 'main-agent' ? 'main-agent' : 'host'}
-                    />
-                  </div>
+                  <HostIntegrationSettingsSection
+                    scope={activeTab === 'main-agent' ? 'main-agent' : 'host'}
+                  />
                 </div>
               ) : (
                 <>
@@ -264,11 +277,9 @@ export function SettingsPage() {
                     />
                   )}
                   {activeTab === 'registration' && (
-                    <div className="space-y-8">
+                    <div className="space-y-5">
                       <RegistrationSection />
-                      <div className="border-t border-border pt-6">
-                        <SystemSettingsSection scope="security" />
-                      </div>
+                      <SystemSettingsSection scope="security" />
                     </div>
                   )}
                   {activeTab === 'appearance' && <AppearanceSection />}

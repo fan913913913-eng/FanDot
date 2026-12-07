@@ -4,6 +4,7 @@ import type { BotDisplayIdentity } from '../../../../../src/personal-agent/team-
 import { avatarState } from './state';
 import type { GroupInfo } from '../../../types';
 import type { ClientActiveRuns } from '../../../stores/run-lifecycle';
+import { getAgentProfileDisplayName } from '../../../utils/agent-product';
 
 /** Authorized snapshots only. Child conversations can have a different Profile. */
 export function mainWorkspaceForBot(
@@ -30,7 +31,7 @@ export function profileIdentity(profile: {
 }): BotDisplayIdentity {
   return {
     profile_id: profile.id,
-    name: profile.name,
+    name: getAgentProfileDisplayName(profile.name),
     avatar_emoji: profile.avatar_emoji,
     avatar_color: profile.avatar_color,
     avatar_shape: profile.avatar_shape,
@@ -42,7 +43,7 @@ export function memberIdentity(
 ): BotDisplayIdentity {
   return {
     profile_id: member.subject_id,
-    name: member.display_name,
+    name: getAgentProfileDisplayName(member.display_name),
     avatar_emoji: member.avatar_emoji,
     avatar_color: member.avatar_color,
     avatar_shape: member.avatar_shape,

@@ -3868,12 +3868,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
         success: true;
         messageId: string;
         timestamp: string;
-        disposition: 'started' | 'queued' | 'steered';
+        disposition: 'started' | 'queued' | 'steered' | 'recorded';
         runId?: string;
       }>('/api/messages', { ...input, requestId: receipt.requestId });
       receipt.acknowledge();
       if (data.disposition === 'started' && data.runId) {
         get().handleRunStarted(`${jid}#agent:${agentId}`, data.runId);
+      }
+      if (data.disposition === 'recorded') {
+        set((s) => ({
+          agentWaiting: { ...s.agentWaiting, [agentId]: false },
+        }));
+        void get().refreshAgentMessages(jid, agentId);
+        return true;
       }
     } catch (err) {
       const detail = err instanceof Error ? err.message : '服务器未确认消息';

@@ -559,7 +559,7 @@ export function MessageList({
           className={
             displayMode === 'compact'
               ? `mx-auto px-4 min-w-0 ${timelineMessages.length === 0 && !loading ? 'flex min-h-full flex-col' : ''}`
-              : `max-w-4xl mx-auto px-4 min-w-0 ${timelineMessages.length === 0 && !loading ? 'flex min-h-full flex-col' : ''}`
+              : `${timelineMessages.length === 0 && !loading ? 'max-w-6xl flex min-h-full flex-col' : 'max-w-4xl'} mx-auto px-4 sm:px-6 min-w-0`
           }
         >
           {loading && hasMore && (
@@ -739,10 +739,10 @@ export function MessageList({
           {timelineMessages.length === 0 && !loading && (
             <div
               data-hc-empty-state
-              className="conversation-greeting flex flex-1 items-center justify-center py-6 px-2 sm:px-6"
+              className="conversation-greeting flex flex-1 items-center justify-center py-4 px-1 sm:px-3"
             >
-              <div className="w-full max-w-2xl space-y-5">
-                <div className="flex items-start gap-3">
+              <div className="w-full max-w-5xl space-y-5">
+                <div className="flex items-start gap-3.5">
                   {agentProfileId ? (
                     <BotIdentityAvatar
                       bot={{
@@ -762,37 +762,38 @@ export function MessageList({
                       color={agentIdentity.color}
                       fallbackChar={agentIdentity.fallbackChar}
                       size="md"
-                      className="mt-0.5 !h-10 !w-10 shrink-0 !text-lg"
+                      className="mt-0.5 !h-11 !w-11 shrink-0 !text-lg"
                     />
                   )}
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-xl font-medium leading-7 text-foreground">
+                    <h2 className="text-[22px] font-semibold tracking-tight leading-8 text-foreground">
                       {agentId
                         ? contextLabel || '继续对话'
                         : '今天需要我帮你处理什么？'}
                     </h2>
-                    <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+                    <p className="mt-1 max-w-3xl text-[14.5px] leading-6 text-muted-foreground">
                       {agentId && contextLabel
                         ? `“${contextLabel}”使用独立上下文。直接输入你的问题。`
                         : `我是 ${agentIdentity.name}。可直接对话，或交代一项可持续推进、可审批核验的工作。`}
                     </p>
                     {!agentId && (
-                      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         {executionMode && (
-                          <span className="inline-flex items-center gap-1">
-                            <ShieldCheck className="size-3.5 shrink-0 text-primary" />
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 font-medium text-foreground/80">
+                            <ShieldCheck className="size-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
                             {executionMode === 'host'
                               ? '宿主机受控执行'
                               : 'Docker 隔离沙箱'}
                           </span>
                         )}
-                        <span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 font-medium text-foreground/80">
+                          <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
                           {interactionMode === 'proactive'
                             ? '主动协同模式'
                             : 'Assistant 模式'}
                         </span>
                         {connectedChannels && connectedChannels.length > 0 ? (
-                          <span className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-0.5 font-medium text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                             已连通 {connectedChannels.join('、')}
                           </span>
@@ -801,7 +802,7 @@ export function MessageList({
                             <button
                               type="button"
                               onClick={() => navigate('/setup/channels')}
-                              className="inline-flex items-center gap-1 text-primary hover:underline cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-full border border-blue-200/80 bg-blue-50/60 px-2.5 py-0.5 font-medium text-blue-700 hover:bg-blue-100/70 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300 transition-colors cursor-pointer"
                             >
                               <Link2 className="size-3.5 shrink-0" />
                               连接飞书 / Telegram 等渠道
@@ -814,68 +815,119 @@ export function MessageList({
                 </div>
 
                 {!agentId && (
-                  <div className="space-y-4">
+                  <div className="space-y-5">
                     <div
                       aria-label="跟着提示亲手体验"
-                      className="space-y-2"
+                      className="space-y-2.5"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                          <Compass className="size-3.5 text-primary" />
-                          跟着提示亲手体验（真实操作，非模拟动画）
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
+                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-300">
+                            <Compass className="size-3.5" />
+                          </span>
+                          跟着提示亲手体验
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          真实操作引导，一步步跑通核心能力
                         </span>
                       </div>
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div
+                        className={`grid gap-3.5 ${
+                          goalsEnabled ? 'md:grid-cols-3' : 'md:grid-cols-2'
+                        }`}
+                      >
                         {(
-                          [
-                            'personal-loop',
-                            'team-collab',
-                          ] as readonly GuidedMissionId[]
+                          goalsEnabled
+                            ? ([
+                                'personal-loop',
+                                'team-collab',
+                                'long-term-goal',
+                              ] as readonly GuidedMissionId[])
+                            : ([
+                                'personal-loop',
+                                'team-collab',
+                              ] as readonly GuidedMissionId[])
                         ).map((missionId) => {
                           const mission = GUIDED_MISSIONS[missionId];
                           const isRunningMission =
                             activeMissionId === missionId;
                           const isCompleted =
                             completedMissions.includes(missionId);
+                          const tone =
+                            missionId === 'team-collab'
+                              ? {
+                                  cardActive:
+                                    'border-indigo-400 bg-indigo-50/90 dark:border-indigo-500/70 dark:bg-indigo-950/40',
+                                  cardIdle:
+                                    'border-indigo-200/80 border-t-2 border-t-indigo-500 bg-indigo-50/55 hover:bg-indigo-50/90 hover:border-indigo-300 dark:border-indigo-900/60 dark:bg-indigo-950/25 dark:hover:bg-indigo-950/40',
+                                  badge:
+                                    'border-indigo-200 bg-white/90 text-indigo-700 dark:border-indigo-800/70 dark:bg-indigo-950/70 dark:text-indigo-300',
+                                  cta: 'text-indigo-700 dark:text-indigo-300',
+                                }
+                              : missionId === 'long-term-goal'
+                                ? {
+                                    cardActive:
+                                      'border-amber-400 bg-amber-50/90 dark:border-amber-500/70 dark:bg-amber-950/40',
+                                    cardIdle:
+                                      'border-amber-200/80 border-t-2 border-t-amber-500 bg-amber-50/55 hover:bg-amber-50/90 hover:border-amber-300 dark:border-amber-900/60 dark:bg-amber-950/25 dark:hover:bg-amber-950/40',
+                                    badge:
+                                      'border-amber-200 bg-white/90 text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/70 dark:text-amber-300',
+                                    cta: 'text-amber-700 dark:text-amber-300',
+                                  }
+                                : {
+                                    cardActive:
+                                      'border-teal-500 bg-teal-50/90 dark:border-teal-500/70 dark:bg-teal-950/40',
+                                    cardIdle:
+                                      'border-teal-200/80 border-t-2 border-t-teal-600 bg-teal-50/55 hover:bg-teal-50/90 hover:border-teal-300 dark:border-teal-900/60 dark:bg-teal-950/25 dark:hover:bg-teal-950/40',
+                                    badge:
+                                      'border-teal-200 bg-white/90 text-teal-700 dark:border-teal-800/70 dark:bg-teal-950/70 dark:text-teal-300',
+                                    cta: 'text-teal-700 dark:text-teal-300',
+                                  };
                           return (
                             <button
                               key={missionId}
                               type="button"
                               onClick={() => startMission(missionId)}
-                              className={`group flex min-h-11 flex-col items-start gap-1.5 rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
+                              className={`group flex min-h-11 flex-col items-start justify-between gap-2.5 rounded-xl border p-4 text-left shadow-card transition-all hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
                                 isRunningMission
-                                  ? 'border-primary bg-brand-50/70 dark:bg-brand-700/15'
-                                  : 'border-primary/25 bg-brand-50/35 hover:border-primary/50 hover:bg-brand-50/65 dark:bg-brand-700/10 dark:hover:bg-brand-700/15'
+                                  ? tone.cardActive
+                                  : tone.cardIdle
                               }`}
                             >
                               <span className="flex w-full items-center justify-between gap-2">
                                 <span className="inline-flex items-center gap-1.5">
-                                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                                  <span
+                                    className={`rounded-md border px-2 py-0.5 text-xs font-medium ${tone.badge}`}
+                                  >
                                     {mission.badge}
                                   </span>
-                                  <span className="text-[11px] text-muted-foreground">
+                                  <span className="text-xs text-muted-foreground">
                                     {mission.durationLabel}
                                   </span>
                                 </span>
                                 {isRunningMission ? (
-                                  <span className="text-[11px] font-medium text-primary">
+                                  <span
+                                    className={`text-xs font-semibold ${tone.cta}`}
+                                  >
                                     进行中
                                   </span>
                                 ) : isCompleted ? (
-                                  <span className="inline-flex items-center gap-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
-                                    <Check className="size-3" />
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/80 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                    <Check className="size-3.5" />
                                     已体验
                                   </span>
                                 ) : (
-                                  <span className="text-[11px] font-medium text-primary group-hover:underline">
+                                  <span
+                                    className={`text-xs font-semibold group-hover:underline ${tone.cta}`}
+                                  >
                                     开始引导 →
                                   </span>
                                 )}
                               </span>
-                              <span className="text-sm font-semibold text-foreground">
+                              <span className="text-[15px] font-semibold leading-snug text-foreground">
                                 {mission.title}
                               </span>
-                              <span className="text-xs leading-5 text-muted-foreground">
+                              <span className="text-[13px] leading-5.5 text-muted-foreground">
                                 {mission.subtitle}
                               </span>
                             </button>
@@ -886,96 +938,99 @@ export function MessageList({
 
                     <div
                       aria-label="FanDot 核心能力入口"
-                      className="grid gap-2 sm:grid-cols-2"
+                      className="space-y-2"
                     >
-                    <button
-                      type="button"
-                      onClick={() => navigate(goalsEnabled ? '/goals' : '/tasks')}
-                      className="group flex min-h-11 items-start gap-3 rounded-lg border border-border bg-surface/60 px-3.5 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                    >
-                      <Target
-                        className="mt-0.5 size-4 shrink-0 text-primary"
-                        strokeWidth={1.75}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
-                          <span className="truncate">长期目标委托</span>
-                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                          设定完成条件与执行预算，后台持续推进并核验交付成果
-                        </span>
-                      </span>
-                    </button>
+                      <div className="text-xs font-medium text-muted-foreground">
+                        常用工作入口
+                      </div>
+                      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(goalsEnabled ? '/goals' : '/tasks')
+                          }
+                          className="group flex min-h-11 items-center gap-2.5 rounded-lg border border-border/80 bg-white px-3 py-2 text-left transition-colors hover:border-blue-300 hover:bg-surface/60 dark:bg-card dark:hover:border-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+                            <Target className="size-3.5" strokeWidth={1.8} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-medium text-foreground">
+                              长期目标委托
+                            </span>
+                            <span className="block truncate text-[11.5px] text-muted-foreground">
+                              持续推进并核验交付
+                            </span>
+                          </span>
+                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-blue-600 dark:group-hover:text-blue-400" />
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (quickBot) quickBot.createGroup();
-                        else navigate('/bot-groups');
-                      }}
-                      className="group flex min-h-11 items-start gap-3 rounded-lg border border-border bg-surface/60 px-3.5 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                    >
-                      <Users
-                        className="mt-0.5 size-4 shrink-0 text-primary"
-                        strokeWidth={1.75}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
-                          <span className="truncate">多 Dot 团队群聊</span>
-                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                          组建专职小队，用 @ 受控派单与审批接力完成复杂工作
-                        </span>
-                      </span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (quickBot) quickBot.createGroup();
+                            else navigate('/bot-groups');
+                          }}
+                          className="group flex min-h-11 items-center gap-2.5 rounded-lg border border-border/80 bg-white px-3 py-2 text-left transition-colors hover:border-violet-300 hover:bg-surface/60 dark:bg-card dark:hover:border-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
+                            <Users className="size-3.5" strokeWidth={1.8} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-medium text-foreground">
+                              多 Dot 团队群聊
+                            </span>
+                            <span className="block truncate text-[11.5px] text-muted-foreground">
+                              专职小队 @ 协同派单
+                            </span>
+                          </span>
+                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-violet-600 dark:group-hover:text-violet-400" />
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => navigate('/tasks')}
-                      className="group flex min-h-11 items-start gap-3 rounded-lg border border-border bg-surface/60 px-3.5 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                    >
-                      <Clock
-                        className="mt-0.5 size-4 shrink-0 text-primary"
-                        strokeWidth={1.75}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
-                          <span className="truncate">例行巡检与推送</span>
-                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                          按 Cron 或固定间隔自动执行，结果直达工作区与消息渠道
-                        </span>
-                      </span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/tasks')}
+                          className="group flex min-h-11 items-center gap-2.5 rounded-lg border border-border/80 bg-white px-3 py-2 text-left transition-colors hover:border-amber-300 hover:bg-surface/60 dark:bg-card dark:hover:border-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                            <Clock className="size-3.5" strokeWidth={1.8} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-medium text-foreground">
+                              例行巡检与推送
+                            </span>
+                            <span className="block truncate text-[11.5px] text-muted-foreground">
+                              按 Cron 定时自动执行
+                            </span>
+                          </span>
+                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-amber-600 dark:group-hover:text-amber-400" />
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate(
-                          groupJid
-                            ? `/memory?workspace=${encodeURIComponent(groupJid)}`
-                            : '/memory',
-                        )
-                      }
-                      className="group flex min-h-11 items-start gap-3 rounded-lg border border-border bg-surface/60 px-3.5 py-3 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                    >
-                      <Brain
-                        className="mt-0.5 size-4 shrink-0 text-primary"
-                        strokeWidth={1.75}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
-                          <span className="truncate">工作区长期记忆</span>
-                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
-                          隔离沉淀事实、决策与经验，支持来源溯源与版本修订
-                        </span>
-                      </span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(
+                              groupJid
+                                ? `/memory?workspace=${encodeURIComponent(groupJid)}`
+                                : '/memory',
+                            )
+                          }
+                          className="group flex min-h-11 items-center gap-2.5 rounded-lg border border-border/80 bg-white px-3 py-2 text-left transition-colors hover:border-teal-300 hover:bg-surface/60 dark:bg-card dark:hover:border-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                        >
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
+                            <Brain className="size-3.5" strokeWidth={1.8} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-medium text-foreground">
+                              工作区长期记忆
+                            </span>
+                            <span className="block truncate text-[11.5px] text-muted-foreground">
+                              沉淀事实与版本溯源
+                            </span>
+                          </span>
+                          <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-teal-600 dark:group-hover:text-teal-400" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}

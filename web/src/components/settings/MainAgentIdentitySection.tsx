@@ -1,6 +1,6 @@
 import { appIconUrl } from '../../utils/brand';
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, RotateCcw, Upload } from 'lucide-react';
+import { Bot, Loader2, RotateCcw, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { api, apiFetch } from '../../api/client';
@@ -10,6 +10,7 @@ import { EmojiPicker } from '../common/EmojiPicker';
 import { ColorPicker } from '../common/ColorPicker';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { SettingsCard as Section } from './SettingsCard';
 import { getErrorMessage } from './types';
 
 const MAX_AVATAR_BYTES = 3 * 1024 * 1024;
@@ -114,13 +115,12 @@ export function MainAgentIdentitySection() {
   };
 
   return (
-    <section className="space-y-4 border-b border-border pb-6">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">头像</h3>
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          这是全局主 FanDot 的头像。未单独设置头像的自定义智能体 会自动继承它。
-        </p>
-      </div>
+    <Section
+      icon={Bot}
+      tone="teal"
+      title="头像"
+      desc="这是全局主 FanDot 的头像。未单独设置头像的自定义智能体会自动继承它。"
+    >
 
       <div className="flex items-center gap-4">
         <EmojiAvatar
@@ -216,6 +216,6 @@ export function MainAgentIdentitySection() {
           </Button>
         </div>
       )}
-    </section>
+    </Section>
   );
 }

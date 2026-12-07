@@ -48,7 +48,7 @@ export function MentionComposer({
               .toLocaleLowerCase()
               .includes(query.query.toLocaleLowerCase()) &&
             !mentions.includes(bot.id) &&
-            mentions.length < 2,
+            mentions.length < 8,
         )
       : [];
   const shown =
@@ -73,7 +73,7 @@ export function MentionComposer({
     };
   }, [shown]);
   function select(bot: MentionBot) {
-    if (!mentions.includes(bot.id) && mentions.length >= 2) return;
+    if (!mentions.includes(bot.id) && mentions.length >= 8) return;
     const next = insertMention(value, caret, bot);
     onChange(next.value);
     onMentions([

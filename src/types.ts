@@ -1037,6 +1037,7 @@ export type WsMessageOut =
       userId: string;
       usage: BillingAccessResult;
     }
+  | { type: 'pong'; ts?: number }
   | { type: 'ws_error'; error: string; chatJid?: string }
   | {
       type: 'stream_snapshot';
@@ -1110,6 +1111,7 @@ export type WsMessageIn =
       agentId?: string;
       followUpBehavior?: FollowUpMode;
     }
+  | { type: 'ping'; ts?: number }
   | { type: 'terminal_start'; chatJid: string; cols: number; rows: number }
   | { type: 'terminal_input'; chatJid: string; data: string }
   | { type: 'terminal_resize'; chatJid: string; cols: number; rows: number }

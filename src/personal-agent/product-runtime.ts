@@ -80,7 +80,15 @@ import {
   setSessionChannelOwnerOnce,
   listChannelMountsBySession,
   claimRouterStateOnce,
+  createTask,
+  getTaskById,
 } from '../db.js';
+import {
+  createWorkspaceMemory,
+  listWorkspaceMemory,
+  searchWorkspaceMemory,
+  updateWorkspaceMemory,
+} from '../memory-service.js';
 import { getChannelType } from '../im-channel.js';
 import { deliverDurableNotice } from './durable-im-notice.js';
 import { validateAndResolvePath } from '../file-manager.js';
@@ -1386,6 +1394,7 @@ export class ProductRuntimeService {
         };
       },
     });
+    const notifySessionUpdate = () => this.publishUpdate(sessionId);
     const artifact = defineTool({
       name: 'create_approved_artifact',
       description:
@@ -1429,6 +1438,7 @@ export class ProductRuntimeService {
               }
             : undefined,
         );
+        notifySessionUpdate();
         let current = intent;
         while (current.state === 'pending') {
           await delay(200, undefined, { signal: context.abortSignal });
@@ -1444,6 +1454,7 @@ export class ProductRuntimeService {
           runtime.owner_user_id,
           verifyArtifact,
         );
+        notifySessionUpdate();
         return {
           output: [
             {
@@ -1458,7 +1469,286 @@ export class ProductRuntimeService {
         };
       },
     });
-    const productTools = [read, artifact, personalMemory, devices, deviceRead];
+    const saveWorkspaceMemoryTool = defineTool({
+      name: 'save_workspace_memory',
+      description:
+        'Save or update a persistent long-term Workspace Memory entry (fact, decision, lesson, or open_loop) for this workspace. Always call this when the user asks you to remember rules, preferences, decisions, or habits across sessions. Only pass item_id and expected_revision when updating an existing entry.',
+      parameters: Type.Object({
+        kind: Type.Union([
+          Type.Literal('fact'),
+          Type.Literal('decision'),
+          Type.Literal('lesson'),
+          Type.Literal('open_loop'),
+        ]),
+        title: Type.String({ minLength: 1, maxLength: 200 }),
+        content: Type.String({ minLength: 1, maxLength: 16384 }),
+        item_id: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+        expected_revision: Type.Optional(Type.Integer({ minimum: 1 })),
+      }),
+      replay: 'safe',
+      async execute(args, api) {
+        const verify = await authorizeTool('save_workspace_memory', api);
+        const ownerUser = getUserById(runtime.owner_user_id);
+        if (!ownerUser) throw new Error('Workspace owner unavailable');
+        const actor = { id: ownerUser.id, role: ownerUser.role };
+        const idempotencyKey = `durable:${sessionId}:${api.taskId}`;
+        const provenance = {
+          sessionId,
+          sourceId: `durable-task:${api.taskId}`,
+          observedAt: new Date().toISOString(),
+        };
+        const result =
+          args.item_id && args.expected_revision
+            ? updateWorkspaceMemory({
+                actor,
+                workspaceJid: runtime.workspace_jid,
+                sourceType: 'agent_runtime',
+                provenance,
+                itemId: args.item_id,
+                expectedRevision: args.expected_revision,
+                idempotencyKey,
+                kind: args.kind,
+                title: args.title,
+                content: args.content,
+              })
+            : createWorkspaceMemory({
+                actor,
+                workspaceJid: runtime.workspace_jid,
+                sourceType: 'agent_runtime',
+                provenance,
+                idempotencyKey,
+                kind: args.kind,
+                title: args.title,
+                content: args.content,
+                status: 'active',
+              });
+        verify();
+        return {
+          output: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify({
+                saved: true,
+                id: result.item.id,
+                title: result.item.title,
+                kind: result.item.kind,
+                revision: result.item.revision,
+              }),
+            },
+          ],
+        };
+      },
+    });
+    const searchWorkspaceMemoryTool = defineTool({
+      name: 'search_workspace_memory',
+      description:
+        'Search or list active Workspace Memory entries (saved rules, preferences, facts, decisions) for this workspace. Call this whenever answering a scheduling, preference, or continuity question.',
+      parameters: Type.Object({
+        query: Type.Optional(Type.String({ maxLength: 300 })),
+        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
+      }),
+      replay: 'safe',
+      async execute(args, api) {
+        const verify = await authorizeTool('search_workspace_memory', api);
+        const ownerUser = getUserById(runtime.owner_user_id);
+        if (!ownerUser) throw new Error('Workspace owner unavailable');
+        const actor = { id: ownerUser.id, role: ownerUser.role };
+        const limit = args.limit ?? 20;
+        const query = args.query?.trim() ?? '';
+        const items = query
+          ? searchWorkspaceMemory({
+              actor,
+              workspaceJid: runtime.workspace_jid,
+              query,
+              limit,
+            }).hits.map((hit) => hit.item)
+          : listWorkspaceMemory({
+              actor,
+              workspaceJid: runtime.workspace_jid,
+              status: 'active',
+              limit,
+            }).items;
+        verify();
+        return {
+          output: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify({
+                count: items.length,
+                items: items.map((item) => ({
+                  id: item.id,
+                  kind: item.kind,
+                  title: item.title,
+                  content: item.content,
+                  revision: item.revision,
+                })),
+              }),
+            },
+          ],
+        };
+      },
+    });
+    const writeWorkspaceFileTool = defineTool({
+      name: 'write_workspace_file',
+      description:
+        'Write or overwrite a UTF-8 text file inside this authorized workspace (at most 64 KiB, e.g. interview-followup.md). Use a relative path inside the workspace.',
+      parameters: Type.Object({
+        path: Type.String({ minLength: 1, maxLength: 2048 }),
+        content: Type.String({ maxLength: 65536 }),
+      }),
+      replay: 'safe',
+      async execute(args, api) {
+        const verify = await authorizeTool('write_workspace_file', api);
+        const group = getRegisteredGroup(runtime.workspace_jid)!;
+        const relPath = args.path.replace(/^\/+/, '');
+        const filename = validateAndResolvePath(
+          group.folder,
+          relPath,
+          group.customCwd,
+        );
+        const bytes = Buffer.byteLength(args.content, 'utf8');
+        if (bytes > 65536) {
+          throw new Error('Workspace file write exceeds 64 KiB limit');
+        }
+        fs.mkdirSync(path.dirname(filename), { recursive: true });
+        if (fs.existsSync(filename)) {
+          const stat = fs.lstatSync(filename);
+          if (stat.isSymbolicLink() || !stat.isFile()) {
+            throw new Error('Target path is not a writable regular file');
+          }
+        }
+        fs.writeFileSync(filename, args.content, 'utf8');
+        verify();
+        return {
+          output: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify({
+                written: true,
+                path: relPath,
+                bytes,
+              }),
+            },
+          ],
+        };
+      },
+    });
+    const createScheduledTaskTool = defineTool({
+      name: 'create_scheduled_task',
+      description:
+        'Create a real persistent scheduled reminder or recurring task for this workspace (visible in My Work -> Scheduled Tasks). For a one-time follow-up reminder, use schedule_type="once" with an ISO timestamp in schedule_value or delay_minutes (e.g. 1440 for tomorrow).',
+      parameters: Type.Object({
+        prompt: Type.String({ minLength: 1, maxLength: 4000 }),
+        schedule_type: Type.Union([
+          Type.Literal('once'),
+          Type.Literal('interval'),
+          Type.Literal('cron'),
+        ]),
+        schedule_value: Type.Optional(
+          Type.String({ minLength: 1, maxLength: 200 }),
+        ),
+        delay_minutes: Type.Optional(
+          Type.Integer({ minimum: 1, maximum: 525600 }),
+        ),
+      }),
+      replay: 'safe',
+      async execute(args, api) {
+        const verify = await authorizeTool('create_scheduled_task', api);
+        const group = getRegisteredGroup(runtime.workspace_jid)!;
+        const taskId = `durable-${createHash('sha256')
+          .update(`${sessionId}:${api.taskId}`)
+          .digest('hex')
+          .slice(0, 24)}`;
+        const existing = getTaskById(taskId);
+        if (existing) {
+          verify();
+          return {
+            output: [
+              {
+                type: 'text' as const,
+                text: JSON.stringify({
+                  created: true,
+                  id: existing.id,
+                  schedule_type: existing.schedule_type,
+                  schedule_value: existing.schedule_value,
+                  next_run: existing.next_run,
+                }),
+              },
+            ],
+          };
+        }
+        const now = new Date();
+        let scheduleValue = args.schedule_value?.trim() ?? '';
+        let nextRun: string;
+        if (args.schedule_type === 'once') {
+          const parsedMs = scheduleValue ? Date.parse(scheduleValue) : NaN;
+          const targetDate = Number.isFinite(parsedMs)
+            ? new Date(parsedMs)
+            : new Date(
+                now.getTime() + (args.delay_minutes ?? 24 * 60) * 60 * 1000,
+              );
+          scheduleValue = targetDate.toISOString();
+          nextRun = scheduleValue;
+        } else if (args.schedule_type === 'interval') {
+          const ms = Number(scheduleValue) || (args.delay_minutes ?? 60) * 60 * 1000;
+          const boundedMs = Math.max(60_000, ms);
+          scheduleValue = String(boundedMs);
+          nextRun = new Date(now.getTime() + boundedMs).toISOString();
+        } else {
+          scheduleValue = scheduleValue || '0 9 * * *';
+          nextRun = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+        }
+        createTask({
+          id: taskId,
+          group_folder: group.folder,
+          chat_jid: runtime.workspace_jid,
+          prompt: args.prompt,
+          schedule_type: args.schedule_type,
+          schedule_value: scheduleValue,
+          context_mode: 'isolated',
+          execution_type: 'agent',
+          script_command: null,
+          execution_mode: group.executionMode ?? 'host',
+          next_run: nextRun,
+          status: 'active',
+          created_at: now.toISOString(),
+          created_by: runtime.owner_user_id,
+        });
+        verify();
+        return {
+          output: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify({
+                created: true,
+                id: taskId,
+                schedule_type: args.schedule_type,
+                schedule_value: scheduleValue,
+                next_run: nextRun,
+              }),
+            },
+          ],
+        };
+      },
+    });
+    const isInteractiveDirectSession =
+      !groupSessionOrigin(sessionId) && !isGoalProductSession(sessionId);
+    const interactiveWorkspaceTools = isInteractiveDirectSession
+      ? [
+          saveWorkspaceMemoryTool,
+          searchWorkspaceMemoryTool,
+          writeWorkspaceFileTool,
+          createScheduledTaskTool,
+        ]
+      : [];
+    const productTools = [
+      read,
+      artifact,
+      personalMemory,
+      devices,
+      deviceRead,
+      ...interactiveWorkspaceTools,
+    ];
     const selectBaseTools = () => {
       const capabilities = memberSessionLease(sessionId)
         ? (JSON.parse(
@@ -1852,10 +2142,34 @@ export class ProductRuntimeService {
       // Pi's OS-backed owner has been acquired; a previous local owner cannot
       // keep its model capacity alive. Unknown usage remains conservatively charged.
       recoverMemberModelAccounting(sessionId, this.epoch);
+      const resolveThinkingLevel = ():
+        | 'off'
+        | 'low'
+        | 'medium'
+        | 'high'
+        | 'xhigh' => {
+        if (isGoalProductSession(sessionId)) return 'off';
+        try {
+          const current = productModelConfiguration(
+            runtime.workspace_jid,
+            runtime.provider_id,
+            { allowContainerWorkspace: !!groupSessionOrigin(sessionId) },
+          );
+          const effort = current.profile?.runtime_policy?.reasoning?.effort;
+          if (effort === 'low') return 'low';
+          if (effort === 'medium') return 'medium';
+          if (effort === 'xhigh') return 'xhigh';
+          if (effort === 'high' || effort === 'max') return 'high';
+          return 'off';
+        } catch {
+          return 'off';
+        }
+      };
       const conversationId = await adapter.initializeProductRoot(
         {
           model,
           instructions,
+          thinkingLevel: resolveThinkingLevel(),
           extensions,
           tools: [...tools, ...(mcpBridge?.selectTools() ?? [])],
         },
@@ -1866,8 +2180,9 @@ export class ProductRuntimeService {
       let configuredContract: string | undefined;
       const syncGroupContract = async () => {
         const origin = groupSessionOrigin(sessionId);
+        const thinkingLevel = resolveThinkingLevel();
         const member = memberSessionLease(sessionId),
-          key = `${member ? `member:${member.id}` : 'serial'}:${JSON.stringify(mcp.grants())}`;
+          key = `${member ? `member:${member.id}` : 'serial'}:${thinkingLevel}:${JSON.stringify(mcp.grants())}`;
         if (configuredContract === key) return;
         authorize();
         const base = selectBaseTools();
@@ -1878,6 +2193,7 @@ export class ProductRuntimeService {
         await adapter.configureProductAgent(conversationId, {
           extensions,
           tools: selected,
+          thinkingLevel,
           instructions:
             origin && member
               ? instructions +

@@ -826,9 +826,16 @@ export function getBotGroupSnapshot(
               scopeValid = false;
             }
           }
+          const rawBotName = value?.name?.trim();
+          const normalizedBotName =
+            !rawBotName
+              ? '已停用 Bot'
+              : ['Miniclaw', 'MiniClaw', 'OpenDot'].includes(rawBotName)
+                ? '米饭'
+                : rawBotName;
           return {
             ...row,
-            display_name: value?.name ?? '已停用 Bot',
+            display_name: normalizedBotName,
             avatar_emoji: value?.avatar_emoji ?? null,
             avatar_color: value?.avatar_color ?? null,
             avatar_shape: value?.avatar_shape ?? null,
