@@ -43,6 +43,7 @@ import {
   addBotGroupMember,
   patchBotGroupMember,
   patchBotGroup,
+  deleteBotGroup,
 } from '../bot-groups/store.js';
 import { notifyBotGroupUpdate } from '../bot-groups/events.js';
 
@@ -302,6 +303,31 @@ routes.patch('/:id', async (c) => {
   }
   notifyBotGroupUpdate(receipt);
   return c.json({ receipt, snapshot: getBotGroupSnapshot(actor, groupId) });
+});
+
+routes.delete('/:id', async (c) => {
+  const actor = c.get('user').id,
+    groupId = id(c.req.param('id'));
+  const snapshot = getBotGroupSnapshot(actor, groupId);
+  if (snapshot.membership.role !== 'owner') {
+    throw new BotGroupError('BOT_GROUP_FORBIDDEN', 403);
+  }
+  await getBotHandoffService()?.revokeGroup(groupId);
+  await getBotHandoffService()?.discussions.stop(groupId);
+  const removed = deleteBotGroup(actor, groupId);
+  notifyBotGroupUpdate(
+    {
+      request_id: crypto.randomUUID(),
+      group_id: groupId,
+      operation: 'delete_group',
+      revision: removed.revision,
+      seq: removed.lastSeq,
+      message_id: '',
+      replayed: false,
+    },
+    removed.revokedUsers,
+  );
+  return c.json({ deleted: true, id: groupId });
 });
 
 routes.post('/:id/members/:memberId/runtime-grants', async (c) => {

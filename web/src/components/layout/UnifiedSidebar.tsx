@@ -18,7 +18,9 @@ import {
   SquarePen,
   Bell,
   Target,
+  Trash2,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useChatStore } from '../../stores/chat';
 import { useAuthStore } from '../../stores/auth';
 import { useGroupsStore } from '../../stores/groups';
@@ -155,6 +157,20 @@ export function UnifiedSidebar({
     jid: '',
     name: '',
   });
+  const [sidebarDeleteTarget, setSidebarDeleteTarget] = useState<
+    | {
+        kind: 'session';
+        id: string;
+        name: string;
+        groupJid: string;
+        folder: string;
+        linkedCount: number;
+      }
+    | { kind: 'group'; id: string; name: string }
+    | { kind: 'dot'; id: string; name: string }
+    | null
+  >(null);
+  const [sidebarDeleteLoading, setSidebarDeleteLoading] = useState(false);
   const {
     clearState,
     clearLoading,
@@ -168,6 +184,9 @@ export function UnifiedSidebar({
   const currentGroup = useChatStore((s) => s.currentGroup);
   const selectGroup = useChatStore((s) => s.selectGroup);
   const loadGroups = useChatStore((s) => s.loadGroups);
+  const deleteAgentAction = useChatStore((s) => s.deleteAgentAction);
+  const deleteProfile = useAgentProfilesStore((s) => s.deleteProfile);
+  const loadProfiles = useAgentProfilesStore((s) => s.loadProfiles);
   const agentsMap = useChatStore((s) => s.agents);
   const activeAgentTabMap = useChatStore((s) => s.activeAgentTab);
   const loading = useChatStore((s) => s.loading);
@@ -610,33 +629,59 @@ export function UnifiedSidebar({
                     </span>
                   </button>
                   {targetSessions.slice(0, 2).map((session) => (
-                    <button
+                    <div
                       key={session.id}
-                      type="button"
-                      data-guide-anchor={
-                        activeSessionId === session.id
-                          ? 'sidebar-return-chat'
-                          : undefined
-                      }
-                      aria-current={
-                        isViewingTargetWorkspace &&
-                        activeSessionId === session.id
-                          ? 'page'
-                          : undefined
-                      }
-                      className="product-nav-link !min-h-8 !py-1.5"
-                      onClick={() => {
-                        selectGroup(sessionTargetGroup.jid);
-                        navigate(
-                          `/chat/${encodeURIComponent(sessionTargetGroup.folder)}?agent=${encodeURIComponent(session.id)}`,
-                        );
-                      }}
+                      className="group/row flex items-center gap-0.5"
                     >
-                      <MessageCircle />
-                      <span className="min-w-0 flex-1 truncate text-left">
-                        {session.name}
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        data-guide-anchor={
+                          activeSessionId === session.id
+                            ? 'sidebar-return-chat'
+                            : undefined
+                        }
+                        aria-current={
+                          isViewingTargetWorkspace &&
+                          activeSessionId === session.id
+                            ? 'page'
+                            : undefined
+                        }
+                        className="product-nav-link min-w-0 flex-1 !min-h-8 !py-1.5"
+                        onClick={() => {
+                          selectGroup(sessionTargetGroup.jid);
+                          navigate(
+                            `/chat/${encodeURIComponent(sessionTargetGroup.folder)}?agent=${encodeURIComponent(session.id)}`,
+                          );
+                        }}
+                      >
+                        <MessageCircle />
+                        <span className="min-w-0 flex-1 truncate text-left">
+                          {session.name}
+                        </span>
+                      </button>
+                      {sessionTargetGroup.can_modify && (
+                        <button
+                          type="button"
+                          aria-label={`删除会话 ${session.name}`}
+                          title={`删除会话「${session.name}」`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSidebarDeleteTarget({
+                              kind: 'session',
+                              id: session.id,
+                              name: session.name,
+                              groupJid: sessionTargetGroup.jid,
+                              folder: sessionTargetGroup.folder,
+                              linkedCount:
+                                session.linked_im_groups?.length ?? 0,
+                            });
+                          }}
+                          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100 cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </>
               )}
@@ -665,14 +710,37 @@ export function UnifiedSidebar({
                     group.name.toLowerCase().includes(search.toLowerCase()),
                   )
                   .map((group) => (
-                    <NavLink
+                    <div
                       key={group.id}
-                      className="product-nav-link !min-h-8 !py-1.5"
-                      to={'/bot-groups/' + group.id}
+                      className="group/row flex items-center gap-0.5"
                     >
-                      <MessageCircle className="text-violet-600 dark:text-violet-400" />
-                      <span className="truncate">{group.name}</span>
-                    </NavLink>
+                      <NavLink
+                        className="product-nav-link min-w-0 flex-1 !min-h-8 !py-1.5"
+                        to={'/bot-groups/' + group.id}
+                      >
+                        <MessageCircle className="text-violet-600 dark:text-violet-400" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {group.name}
+                        </span>
+                      </NavLink>
+                      <button
+                        type="button"
+                        aria-label={`删除群聊 ${group.name}`}
+                        title={`删除群聊「${group.name}」`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSidebarDeleteTarget({
+                            kind: 'group',
+                            id: group.id,
+                            name: group.name,
+                          });
+                        }}
+                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100 cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   ))}
               <NavLink
                 to="/bots?view=team"
@@ -687,27 +755,53 @@ export function UnifiedSidebar({
                     profile.owner_user_id === user?.id &&
                     profile.status === 'active',
                 )
-                .map((profile) => (
-                  <Link
-                    key={profile.id}
-                    className="product-nav-link !min-h-8 !py-1.5"
-                    to={'/bots?profile=' + encodeURIComponent(profile.id)}
-                    aria-current={
-                      new URLSearchParams(location.search).get('bot') ===
-                      profile.id
-                        ? 'page'
-                        : undefined
-                    }
-                  >
-                    <BotIdentityAvatar
-                      bot={profileIdentity(profile)}
-                      size="sm"
-                    />
-                    <span className="min-w-0 flex-1 truncate">
-                      {getAgentProfileDisplayName(profile.name)}
-                    </span>
-                  </Link>
-                ))}
+                .map((profile) => {
+                  const displayName = getAgentProfileDisplayName(profile.name);
+                  return (
+                    <div
+                      key={profile.id}
+                      className="group/row flex items-center gap-0.5"
+                    >
+                      <Link
+                        className="product-nav-link min-w-0 flex-1 !min-h-8 !py-1.5"
+                        to={'/bots?profile=' + encodeURIComponent(profile.id)}
+                        aria-current={
+                          new URLSearchParams(location.search).get('bot') ===
+                          profile.id
+                            ? 'page'
+                            : undefined
+                        }
+                      >
+                        <BotIdentityAvatar
+                          bot={profileIdentity(profile)}
+                          size="sm"
+                        />
+                        <span className="min-w-0 flex-1 truncate">
+                          {displayName}
+                        </span>
+                      </Link>
+                      {!profile.is_default && (
+                        <button
+                          type="button"
+                          aria-label={`删除 Dot ${displayName}`}
+                          title={`删除「${displayName}」`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setSidebarDeleteTarget({
+                              kind: 'dot',
+                              id: profile.id,
+                              name: displayName,
+                            });
+                          }}
+                          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100 cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               <details className="rail-workspaces">
                 <summary>高级 · 项目工作区（隔离目录）</summary>
                 <p className="px-2 pb-2 text-[11px] leading-4 text-muted-foreground">
@@ -853,6 +947,112 @@ export function UnifiedSidebar({
         onClose={closeDelete}
         onConfirm={handleDeleteConfirm}
         loading={deleteLoading}
+      />
+      <ConfirmDialog
+        open={sidebarDeleteTarget !== null}
+        onClose={() => {
+          if (!sidebarDeleteLoading) setSidebarDeleteTarget(null);
+        }}
+        onConfirm={async () => {
+          if (!sidebarDeleteTarget || sidebarDeleteLoading) return;
+          setSidebarDeleteLoading(true);
+          try {
+            const homeFallback = (() => {
+              const homeEntry = Object.values(groups).find((g) => g.is_home);
+              return homeEntry?.folder
+                ? `/chat/${encodeURIComponent(homeEntry.folder)}?new=1`
+                : '/bots?new=1';
+            })();
+            if (sidebarDeleteTarget.kind === 'session') {
+              if (sidebarDeleteTarget.linkedCount > 0) {
+                toast.error('请先解绑该会话关联的消息渠道后再删除');
+                return;
+              }
+              const ok = await deleteAgentAction(
+                sidebarDeleteTarget.groupJid,
+                sidebarDeleteTarget.id,
+              );
+              if (!ok) {
+                toast.error(useChatStore.getState().error || '删除会话失败');
+                return;
+              }
+              toast.success(`已删除会话「${sidebarDeleteTarget.name}」`);
+              if (activeSessionId === sidebarDeleteTarget.id) {
+                navigate(
+                  `/chat/${encodeURIComponent(sidebarDeleteTarget.folder)}?new=1`,
+                );
+              }
+            } else if (sidebarDeleteTarget.kind === 'group') {
+              await api.delete(
+                `/api/bot-groups/${encodeURIComponent(sidebarDeleteTarget.id)}`,
+              );
+              setSecondary((prev) => ({
+                ...prev,
+                groups: prev.groups.filter(
+                  (g) => g.id !== sidebarDeleteTarget.id,
+                ),
+              }));
+              toast.success(`已删除群聊「${sidebarDeleteTarget.name}」`);
+              if (
+                location.pathname === `/bot-groups/${sidebarDeleteTarget.id}`
+              ) {
+                navigate(homeFallback);
+              }
+            } else if (sidebarDeleteTarget.kind === 'dot') {
+              const ownedWorkspaces = Object.entries(groups).filter(
+                ([, g]) =>
+                  g.agent_profile_id === sidebarDeleteTarget.id && !g.is_home,
+              );
+              for (const [jid] of ownedWorkspaces) {
+                await api.delete(`/api/groups/${encodeURIComponent(jid)}`);
+              }
+              await deleteProfile(sidebarDeleteTarget.id);
+              await Promise.allSettled([
+                loadGroups(),
+                loadProfiles(),
+                useGroupsStore.getState().loadGroups(),
+              ]);
+              toast.success(`已删除「${sidebarDeleteTarget.name}」`);
+              const params = new URLSearchParams(location.search);
+              const viewingDeletedDot =
+                params.get('bot') === sidebarDeleteTarget.id ||
+                params.get('profile') === sidebarDeleteTarget.id ||
+                ownedWorkspaces.some(
+                  ([, g]) =>
+                    location.pathname === `/chat/${encodeURIComponent(g.folder)}`,
+                );
+              if (viewingDeletedDot) {
+                navigate(homeFallback);
+              }
+            }
+            setSidebarDeleteTarget(null);
+          } catch (err) {
+            const msg =
+              err && typeof err === 'object' && 'message' in err
+                ? String((err as { message?: unknown }).message)
+                : '删除失败，请稍后重试';
+            toast.error(msg);
+          } finally {
+            setSidebarDeleteLoading(false);
+          }
+        }}
+        title={
+          sidebarDeleteTarget?.kind === 'session'
+            ? '删除会话'
+            : sidebarDeleteTarget?.kind === 'group'
+              ? '删除群聊'
+              : '删除 Dot'
+        }
+        message={
+          sidebarDeleteTarget?.kind === 'session'
+            ? `确认删除会话「${sidebarDeleteTarget.name}」？该会话的聊天记录将被永久删除，不可撤销。`
+            : sidebarDeleteTarget?.kind === 'group'
+              ? `确认删除群聊「${sidebarDeleteTarget.name}」？群聊消息、成员配置与讨论记录将被永久删除，不可撤销。`
+              : `确认删除 Dot「${sidebarDeleteTarget?.name ?? ''}」？将同时删除其专属对话工作区与记录，不可撤销。`
+        }
+        confirmText="确认删除"
+        confirmVariant="danger"
+        loading={sidebarDeleteLoading}
       />
     </TooltipProvider>
   );

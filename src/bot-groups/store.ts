@@ -1095,6 +1095,23 @@ export function patchBotGroup(
   });
 }
 
+export function deleteBotGroup(actorId: string, groupId: string) {
+  return db().transaction(() => {
+    const { group, member } = authorized(actorId, groupId);
+    requireOwner(member);
+    const activeUserIds = members(groupId)
+      .filter((row) => row.kind === 'user' && row.state === 'active')
+      .map((row) => row.subject_id);
+    db().prepare('DELETE FROM bot_groups WHERE id=?').run(groupId);
+    return {
+      groupId,
+      revision: group.revision,
+      lastSeq: group.last_seq,
+      revokedUsers: activeUserIds,
+    };
+  })();
+}
+
 /** Owner-only configuration choices; never grants a runtime or exposes private
  * Profile prompts, provider credentials, or another user's Workspace. */
 export function getBotGroupOptions(actorId: string) {

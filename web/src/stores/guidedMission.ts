@@ -354,6 +354,7 @@ interface GuidedMissionStore extends PersistedMissionState {
   pendingGoalPrefill: PendingGoalPrefill | null;
   guidedGoalStatus: GoalStatus | null;
   guidedGoalHasActiveRun: boolean;
+  lastStepActionDone: boolean;
   startMission: (id: GuidedMissionId) => void;
   setStepIndex: (index: number) => void;
   nextStep: () => void;
@@ -375,6 +376,7 @@ interface GuidedMissionStore extends PersistedMissionState {
     goalId?: string,
     sessionId?: string | null,
   ) => void;
+  notifyComposerSent: (target: 'chat' | 'group') => void;
   queuePrefill: (target: 'chat' | 'group', text: string) => void;
   consumePrefill: (target: 'chat' | 'group') => PendingComposerPrefill | null;
   queueGoalPrefill: (draft: GuidedGoalDraft) => void;
@@ -404,6 +406,7 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
   pendingGoalPrefill: null,
   guidedGoalStatus: null,
   guidedGoalHasActiveRun: false,
+  lastStepActionDone: false,
 
   startMission: (id) => {
     set({
@@ -416,6 +419,7 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
       guidedGoalSessionId: null,
       guidedGoalStatus: null,
       guidedGoalHasActiveRun: false,
+      lastStepActionDone: false,
     });
     persistSnapshot(get());
   },
@@ -427,6 +431,7 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
     const clamped = Math.max(0, Math.min(maxStep, index));
     set({
       stepIndex: clamped,
+      lastStepActionDone: false,
       reloadArmedBootToken: isReloadStep(activeMissionId, clamped)
         ? BOOT_TOKEN
         : get().reloadArmedBootToken,
@@ -445,6 +450,7 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
     const next = stepIndex + 1;
     set({
       stepIndex: next,
+      lastStepActionDone: false,
       reloadArmedBootToken: isReloadStep(activeMissionId, next)
         ? BOOT_TOKEN
         : get().reloadArmedBootToken,
@@ -455,7 +461,7 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
   prevStep: () => {
     const { activeMissionId, stepIndex } = get();
     if (!activeMissionId || stepIndex <= 0) return;
-    set({ stepIndex: stepIndex - 1 });
+    set({ stepIndex: stepIndex - 1, lastStepActionDone: false });
     persistSnapshot(get());
   },
 
@@ -564,6 +570,19 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
     }
     if (event === 'completed' && step?.id === 'wrap-up') {
       get().finishMission();
+    }
+  },
+
+  notifyComposerSent: (target) => {
+    const { activeMissionId, stepIndex } = get();
+    if (!activeMissionId) return;
+    const steps = GUIDED_MISSIONS[activeMissionId].steps;
+    const step = steps[stepIndex];
+    if (!step || step.composerTarget !== target) return;
+    if (stepIndex < steps.length - 1) {
+      get().setStepIndex(stepIndex + 1);
+    } else {
+      set({ lastStepActionDone: true });
     }
   },
 

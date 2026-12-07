@@ -1,6 +1,7 @@
 import { buildDiscussionSettings } from './discussion-settings';
 import { botGroupErrorMessage } from '../../../../src/bot-groups/errors';
 import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import type { BotGroupSnapshot } from '../../../../src/bot-groups/types';
 
 export function DiscussionSettingsForm({
@@ -319,7 +320,12 @@ export function DiscussionActivity({
         aria-label="讨论进度"
       >
         <span role={failed ? 'alert' : 'status'} className="min-w-0">
-          <span className="block">{activity}</span>
+          <span className="inline-flex items-center gap-1.5">
+            {run.status === 'running' && !stopState && (
+              <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+            )}
+            <span>{activity}</span>
+          </span>
           {detailed && (
             <p>
               第 {run.round} 轮 · 已发言 {run.turn_count}/{run.max_turns} 次

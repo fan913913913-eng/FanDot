@@ -76,6 +76,8 @@ import {
   getMessageText,
   storeMessageDirect,
   updateAgentStatus,
+  updateAgentContextInfo,
+  updateChatName,
   getSessionChannelOwner,
   setSessionChannelOwnerOnce,
   listChannelMountsBySession,
@@ -83,6 +85,10 @@ import {
   createTask,
   getTaskById,
 } from '../db.js';
+import {
+  buildAutoSessionTitle,
+  isPlaceholderSessionTitle,
+} from '../session-title.js';
 import {
   createWorkspaceMemory,
   listWorkspaceMemory,
@@ -2467,7 +2473,8 @@ export class ProductRuntimeService {
       await this.owner(sessionId);
       if (
         payload.sender === runtime.owner_user_id &&
-        !groupSessionOrigin(sessionId)
+        !groupSessionOrigin(sessionId) &&
+        !handoffForProductSession(sessionId)
       ) {
         try {
           await withCapabilityScopeLocks(
@@ -2515,7 +2522,39 @@ export class ProductRuntimeService {
     this.progressAt.set(sessionId, Date.now());
     const receipt = await this.submitExisting(input, freshlyAdmitted);
     await this.publishStatus(sessionId);
-    const { broadcastNewMessage } = await import('../web.js');
+    const { broadcastNewMessage, broadcastAgentStatus } =
+      await import('../web.js');
+    // Auto-title Durable conversation sessions on the first substantive user message
+    // so they never stay stuck as placeholder names like "新对话".
+    if (
+      !groupSessionOrigin(sessionId) &&
+      !handoffForProductSession(sessionId) &&
+      !runtime.goal_id
+    ) {
+      const agent = getAgent(sessionId);
+      if (
+        agent &&
+        agent.kind === 'conversation' &&
+        isPlaceholderSessionTitle(agent.name, agent.title_source)
+      ) {
+        const autoTitle = buildAutoSessionTitle(payload.content);
+        if (autoTitle) {
+          const virtualChatJid = `${runtime.workspace_jid}#agent:${sessionId}`;
+          updateAgentContextInfo(sessionId, {
+            name: autoTitle,
+            title_source: 'auto',
+          });
+          updateChatName(virtualChatJid, autoTitle);
+          broadcastAgentStatus(
+            runtime.workspace_jid,
+            sessionId,
+            agent.status,
+            autoTitle,
+            agent.prompt,
+          );
+        }
+      }
+    }
     // Stable persisted ID makes a retried receipt a reconciliation, not a new message.
     // Group context is an internal native input, not another private chat.
     // Only the canonical Group projection should create conversation activity.
@@ -2546,6 +2585,12 @@ export class ProductRuntimeService {
       this.authorize(sessionId, payload.sender);
       assertBotHandoffSubmission(sessionId, requestId, payload);
       return { ...acknowledged, disposition: 'submitted' as const };
+    }
+    if (
+      groupSessionOrigin(sessionId) ||
+      handoffForProductSession(sessionId)
+    ) {
+      return { ...acknowledged, disposition: 'started' as const };
     }
     return {
       ...acknowledged,

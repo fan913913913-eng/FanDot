@@ -15,17 +15,36 @@ export function useBotGroup(id?: string) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const reload = useRef<() => void>(() => {});
+  const apply = useRef<(next: BotGroupSnapshot) => void>(() => {});
   useEffect(() => {
     let alive = true,
       running = false,
       dirty = false,
       readGeneration = 0;
     let verifiedEpoch: string | undefined;
+    let progressTimer: ReturnType<typeof setTimeout> | null = null;
     setSnapshot(null);
     setVerified(false);
     setRefreshing(true);
     setError('');
     const current = () => alive && useAuthStore.getState().user?.id === actor;
+    const commitSnapshot = (next: BotGroupSnapshot) => {
+      if (!current()) return;
+      if (next.group.id !== id || next.membership.subject_id !== actor) return;
+      verifiedEpoch = next.epoch;
+      setSnapshot((previous) => {
+        if (
+          previous?.epoch === next.epoch &&
+          previous.revision > next.revision
+        )
+          return previous;
+        return next;
+      });
+      setVerified(true);
+      setRefreshing(false);
+      setError('');
+    };
+    apply.current = commitSnapshot;
     const reconcile = async () => {
       if (!id || !actor || !current()) return;
       if (running) {
@@ -42,18 +61,8 @@ export function useBotGroup(id?: string) {
         if (!current() || ticket !== readGeneration) return;
         if (next.group.id !== id || next.membership.subject_id !== actor)
           throw new Error('Group identity mismatch');
-        verifiedEpoch = next.epoch;
-        setSnapshot((previous) => {
-          if (
-            previous?.epoch === next.epoch &&
-            previous.revision > next.revision
-          )
-            return previous;
-          return next;
-        });
-        setVerified(true);
+        commitSnapshot(next);
         setRefreshing(dirty);
-        setError('');
       } catch (failure) {
         if (!current() || ticket !== readGeneration) return;
         verifiedEpoch = undefined;
@@ -72,6 +81,10 @@ export function useBotGroup(id?: string) {
       }
     };
     const invalidateRead = (restrictive: boolean) => {
+      if (progressTimer) {
+        clearTimeout(progressTimer);
+        progressTimer = null;
+      }
       if (restrictive) {
         readGeneration++;
         verifiedEpoch = undefined;
@@ -79,6 +92,13 @@ export function useBotGroup(id?: string) {
       }
       if (current()) setRefreshing(true);
       void reconcile();
+    };
+    const scheduleProgressRead = () => {
+      if (progressTimer) return;
+      progressTimer = setTimeout(() => {
+        progressTimer = null;
+        if (current()) void reconcile();
+      }, 250);
     };
     const invalidate = () => invalidateRead(true);
     reload.current = invalidate;
@@ -101,14 +121,20 @@ export function useBotGroup(id?: string) {
           // permission/configuration or process-epoch changes stay restrictive;
           // disconnect/revocation still clear verification immediately. Every
           // write remains independently authorized by the server.
+          const isProgress =
+            verifiedEpoch === event.epoch &&
+            verifiedEpoch !== undefined &&
+            ['bot_handoff_progress', 'discussion_progress'].includes(
+              event.operation ?? '',
+            );
+          if (isProgress) {
+            scheduleProgressRead();
+            return;
+          }
           const observation =
             verifiedEpoch === event.epoch &&
             verifiedEpoch !== undefined &&
-            [
-              'post_message',
-              'bot_handoff_progress',
-              'discussion_progress',
-            ].includes(event.operation ?? '');
+            event.operation === 'post_message';
           invalidateRead(!observation);
         },
       ),
@@ -135,6 +161,8 @@ export function useBotGroup(id?: string) {
     return () => {
       alive = false;
       reload.current = () => {};
+      apply.current = () => {};
+      if (progressTimer) clearTimeout(progressTimer);
       unsub.forEach((stop) => stop());
       clearInterval(interval);
       window.removeEventListener('online', invalidate);
@@ -153,6 +181,9 @@ export function useBotGroup(id?: string) {
     refreshing: refreshing && !!visible,
     error,
     refresh: useCallback(() => reload.current(), []),
+    applySnapshot: useCallback((next: BotGroupSnapshot) => {
+      apply.current(next);
+    }, []),
   };
 }
 

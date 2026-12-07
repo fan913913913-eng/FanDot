@@ -71,6 +71,10 @@ export class BotHandoffService {
     string,
     { dirty: boolean; work: Promise<void> }
   >();
+  private readonly lastProgressPush = new Map<
+    string,
+    { at: number; phase: string; textLen: number }
+  >();
   private readonly unsubscribe: () => void;
   private readonly deliveryTimer: ReturnType<typeof setInterval>;
   constructor(private readonly runtime: ProductRuntimeService) {
@@ -390,6 +394,7 @@ export class BotHandoffService {
     if (input.state === 'completed') {
       if (!productTaskSource(input.id))
         throw new BotGroupError('BOT_HANDOFF_NATIVE_SOURCE_MISSING');
+      this.lastProgressPush.delete(id);
       const result = publishBotHandoffResult(id);
       if (result?.state === 'completed') {
         this.notify(row.group_id);
@@ -399,6 +404,7 @@ export class BotHandoffService {
       return;
     }
     if (input.state === 'failed') {
+      this.lastProgressPush.delete(id);
       transitionBotHandoff(
         row.owner_user_id,
         id,
@@ -423,13 +429,33 @@ export class BotHandoffService {
     const pendingDevice = snapshot.device_commands.some((command) =>
       ['queued', 'dispatched'].includes(command.state),
     );
+    const phase = pendingApproval
+      ? 'waiting_for_approval'
+      : pendingDevice
+        ? 'waiting_for_device'
+        : 'running';
+    const partialText = (snapshot.live?.partialText ?? '')
+      .replace(/<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi, '')
+      .replace(/<function_calls>[\s\S]*?(?:<\/function_calls>|$)/gi, '')
+      .trim();
+    const now = Date.now();
+    const prev = this.lastProgressPush.get(id);
+    const firstVisibleToken =
+      partialText.length > 0 && (!prev || prev.textLen === 0);
+    const phaseChanged = !prev || prev.phase !== phase;
+    const enoughTimeWithNewText =
+      prev && now - prev.at >= 350 && partialText.length !== prev.textLen;
+    if (!firstVisibleToken && !phaseChanged && !enoughTimeWithNewText) {
+      return;
+    }
+    this.lastProgressPush.set(id, {
+      at: now,
+      phase,
+      textLen: partialText.length,
+    });
     publishBotHandoffProgress(id, {
-      phase: pendingApproval
-        ? 'waiting_for_approval'
-        : pendingDevice
-          ? 'waiting_for_device'
-          : 'running',
-      partial_text: snapshot.live?.partialText ?? '',
+      phase,
+      partial_text: partialText,
       run_task_id: snapshot.live?.taskId ?? null,
       queue_digest: snapshot.live?.queueDigest ?? null,
       tools: (snapshot.live?.tools ?? []).map(({ name, status }) => ({

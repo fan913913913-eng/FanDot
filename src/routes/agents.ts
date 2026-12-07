@@ -15,6 +15,7 @@ import {
   listAgentsByJid,
   getAgent,
   getMessage,
+  getMessagesPage,
   getUserById,
   deleteAgent,
   updateAgentStatus,
@@ -97,8 +98,60 @@ import {
   resolveChannelConversationKind,
   type ChannelConversationKind,
 } from '../channel-conversation-kind.js';
+import {
+  buildAutoSessionTitle,
+  buildFallbackSessionTitle,
+  clampSessionTitle,
+  isPlaceholderSessionTitle,
+  MAX_AUTO_SESSION_TITLE_CHARS,
+} from '../session-title.js';
 
 const router = new Hono<{ Variables: Variables }>();
+
+function resolveSessionDisplayName(
+  agent: SubAgent,
+  virtualChatJid: string,
+  latestContent?: string | null,
+): string {
+  if (agent.kind !== 'conversation') return agent.name;
+  const current = agent.name?.trim() ?? '';
+  if (isPlaceholderSessionTitle(current, agent.title_source)) {
+    const history = getMessagesPage(virtualChatJid, undefined, 20)
+      .slice()
+      .reverse();
+    const firstUser = history.find((m) => !m.is_from_me && m.content?.trim());
+    const derived =
+      (firstUser ? buildAutoSessionTitle(firstUser.content) : null) ??
+      (latestContent ? buildAutoSessionTitle(latestContent) : null);
+    if (derived) {
+      updateAgentContextInfo(agent.id, {
+        name: derived,
+        title_source: 'auto',
+      });
+      updateChatName(virtualChatJid, derived);
+      return derived;
+    }
+    if (!current || current === '新对话') {
+      const fallback = buildFallbackSessionTitle(new Date(agent.created_at));
+      updateAgentContextInfo(agent.id, { name: fallback });
+      updateChatName(virtualChatJid, fallback);
+      return fallback;
+    }
+    return current;
+  }
+  if (
+    agent.title_source !== 'manual' &&
+    Array.from(current).length > MAX_AUTO_SESSION_TITLE_CHARS
+  ) {
+    const shortened = clampSessionTitle(current, MAX_AUTO_SESSION_TITLE_CHARS);
+    if (shortened !== current) {
+      updateAgentContextInfo(agent.id, { name: shortened });
+      updateChatName(virtualChatJid, shortened);
+    }
+    return shortened;
+  }
+  return current;
+}
 function runtimePresentation(id: string) {
   const runtime = getProductRuntime(id);
   return runtime
@@ -396,10 +449,20 @@ router.get('/:jid/agents', authMiddleware, async (c) => {
   const latestByChatJid = getLatestMessagePreviewPerChat(virtualChatJids);
   return c.json({
     agents: agents.map((a) => {
+      const virtualChatJid = `${jid}#agent:${a.id}`;
+      const latest =
+        a.kind === 'conversation'
+          ? latestByChatJid.get(virtualChatJid)
+          : undefined;
+      const displayName = resolveSessionDisplayName(
+        a,
+        virtualChatJid,
+        latest?.content,
+      );
       const base = {
         id: a.id,
         ...runtimePresentation(a.id),
-        name: a.name,
+        name: displayName,
         prompt: a.prompt,
         status: a.status,
         kind: a.kind,
@@ -414,7 +477,6 @@ router.get('/:jid/agents', authMiddleware, async (c) => {
       };
       if (a.kind === 'conversation') {
         const linked = getGroupsByTargetAgent(a.id);
-        const latest = latestByChatJid.get(`${jid}#agent:${a.id}`);
         return {
           ...base,
           latest_message: latest
@@ -472,11 +534,17 @@ router.get('/:jid/sessions', authMiddleware, async (c) => {
         latest_message: null,
       },
       ...agents.map((a) => {
-        const latest = latestByChatJid.get(`${jid}#agent:${a.id}`);
+        const virtualChatJid = `${jid}#agent:${a.id}`;
+        const latest = latestByChatJid.get(virtualChatJid);
+        const displayName = resolveSessionDisplayName(
+          a,
+          virtualChatJid,
+          latest?.content,
+        );
         return {
           id: a.id,
           ...runtimePresentation(a.id),
-          name: a.name,
+          name: displayName,
           prompt: a.prompt,
           status: a.status,
           kind: 'conversation',
@@ -536,10 +604,12 @@ router.post('/:jid/agents', authMiddleware, async (c) => {
   if (name.length > 40) {
     return c.json({ error: 'Name too long (max 40 chars)' }, 400);
   }
-  const isAutoTitle = !name;
-  if (!name) name = '新对话';
   const description =
     typeof body.description === 'string' ? body.description.trim() : '';
+  const isAutoTitle = !name;
+  if (!name) {
+    name = buildAutoSessionTitle(description) || buildFallbackSessionTitle();
+  }
 
   let selection: RuntimeSelection | undefined;
   try {
@@ -680,10 +750,12 @@ router.post('/:jid/sessions', authMiddleware, async (c) => {
   if (name.length > 40) {
     return c.json({ error: 'Name too long (max 40 chars)' }, 400);
   }
-  const isAutoTitle = !name;
-  if (!name) name = '新对话';
   const description =
     typeof body.description === 'string' ? body.description.trim() : '';
+  const isAutoTitle = !name;
+  if (!name) {
+    name = buildAutoSessionTitle(description) || buildFallbackSessionTitle();
+  }
 
   let selection: RuntimeSelection | undefined;
   try {

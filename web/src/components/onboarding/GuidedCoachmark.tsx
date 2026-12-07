@@ -52,31 +52,6 @@ interface PositionedBox {
   matchedSelector: string | null;
 }
 
-function countTotalAssistantMessages(
-  state: ReturnType<typeof useChatStore.getState>,
-): number {
-  let count = 0;
-  for (const list of Object.values(state.messages)) {
-    for (const msg of list) {
-      if (msg.is_from_me && msg.sender !== '__system__') count += 1;
-    }
-  }
-  for (const list of Object.values(state.agentMessages)) {
-    for (const msg of list) {
-      if (msg.is_from_me && msg.sender !== '__system__') count += 1;
-    }
-  }
-  return count;
-}
-
-function isAnyChatStreaming(
-  state: ReturnType<typeof useChatStore.getState>,
-): boolean {
-  if (Object.values(state.streaming).some(Boolean)) return true;
-  if (Object.values(state.agentStreaming).some(Boolean)) return true;
-  return false;
-}
-
 function findVisibleTarget(
   selectors: string[],
 ): { element: HTMLElement; rect: DOMRect; selector: string } | null {
@@ -186,6 +161,7 @@ export function GuidedCoachmark() {
   const guidedGoalHasActiveRun = useGuidedMissionStore(
     (s) => s.guidedGoalHasActiveRun,
   );
+  const lastStepActionDone = useGuidedMissionStore((s) => s.lastStepActionDone);
   const setStepIndex = useGuidedMissionStore((s) => s.setStepIndex);
   const nextStep = useGuidedMissionStore((s) => s.nextStep);
   const prevStep = useGuidedMissionStore((s) => s.prevStep);
@@ -272,29 +248,27 @@ export function GuidedCoachmark() {
     setStepIndex,
   ]);
 
-  // Auto-advance Route A chat-send steps once a fresh assistant reply finishes rendering
+  // Auto-advance Route A Step 7 (inspect-files) once the user opens the context panel and interacts with project files
   useEffect(() => {
     if (
       activeMissionId !== 'personal-loop' ||
-      !step ||
-      step.composerTarget !== 'chat'
+      step?.id !== 'inspect-files' ||
+      matchedSelector !== '[data-guide-anchor="context-panel-files"]'
     ) {
       return;
     }
-    const baseline = countTotalAssistantMessages(useChatStore.getState());
-    let advanced = false;
-    const unsub = useChatStore.subscribe((state) => {
-      if (advanced) return;
-      if (
-        countTotalAssistantMessages(state) > baseline &&
-        !isAnyChatStreaming(state)
-      ) {
-        advanced = true;
-        setStepIndex(stepIndex + 1);
-      }
-    });
-    return unsub;
-  }, [activeMissionId, step, stepIndex, setStepIndex]);
+    const panel = document.querySelector<HTMLElement>(
+      '[data-guide-anchor="context-panel-files"]',
+    );
+    if (!panel) return;
+    const onInteract = () => {
+      setStepIndex(stepIndex + 1);
+    };
+    panel.addEventListener('click', onInteract, { once: true });
+    return () => {
+      panel.removeEventListener('click', onInteract);
+    };
+  }, [activeMissionId, step?.id, matchedSelector, stepIndex, setStepIndex]);
 
   // Arm F5 reload check on the final Route A step once the user reaches /tasks or /goals
   useEffect(() => {
@@ -352,16 +326,27 @@ export function GuidedCoachmark() {
     setStepIndex,
   ]);
 
-  // Arm F5 reload check on Route C Step 5 (control-and-reload) on /goals
+  // Arm F5 reload check on Route C Step 6 (control-and-reload) on /goals, and auto-advance once F5 verified
   useEffect(() => {
     if (
       activeMissionId === 'long-term-goal' &&
       step?.id === 'control-and-reload' &&
       isGoalsPage
     ) {
-      armReloadCheck();
+      if (reloadVerified) {
+        setStepIndex(6);
+      } else {
+        armReloadCheck();
+      }
     }
-  }, [activeMissionId, step?.id, isGoalsPage, armReloadCheck]);
+  }, [
+    activeMissionId,
+    step?.id,
+    isGoalsPage,
+    reloadVerified,
+    armReloadCheck,
+    setStepIndex,
+  ]);
 
   // Resolve user's real Dots for Route B
   const { defaultDotName, specialistDots, hasResearcher, hasReviewer } =
@@ -702,6 +687,14 @@ export function GuidedCoachmark() {
               body: '请先点左侧「团队群聊」列表进入你刚创建的群聊，再发消息体验多 Dot 分工。',
             };
           }
+          if (step.id === 'add-constraint' && lastStepActionDone) {
+            return {
+              selectors: ['[data-guide-anchor="group-composer"]'],
+              placement: 'top',
+              title: '已发出收敛指令，等待定稿！',
+              body: '消息已发出，多 Dot 协同体验已完成！等主协调给出收敛定稿后，点下方「完成体验」即可回到新会话页面。',
+            };
+          }
           if (isGroupPrefilledNow) {
             return {
               selectors: [
@@ -710,7 +703,7 @@ export function GuidedCoachmark() {
               ],
               placement: 'top',
               title: '点击右下角发送按钮（↑）发送到群聊',
-              body: '示例已填入群聊输入框！直接点击高亮的发送按钮（↑）或按 Enter 发出，观察不同角色 Dot 分工回应。',
+              body: '示例已填入群聊输入框！直接点击高亮的发送按钮（↑）或按 Enter 发出，发送后会自动进入下一步。',
             };
           }
           return {
@@ -941,6 +934,7 @@ export function GuidedCoachmark() {
     specialistDots.length,
     guidedGoalStatus,
     guidedGoalHasActiveRun,
+    lastStepActionDone,
   ]);
 
   const recalc = useCallback(() => {

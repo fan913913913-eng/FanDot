@@ -32,6 +32,7 @@ import {
 } from '../../stores/chat';
 import { useAuthStore } from '../../stores/auth';
 import { useAgentProfilesStore } from '../../stores/agent-profiles';
+import { useGuidedMissionStore } from '../../stores/guidedMission';
 import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
 import { FilePanel } from './FilePanel';
@@ -753,7 +754,10 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
       botProfileId,
     );
     // 只有发送成功时才触发滚动；失败时保留当前视图位置，避免用户上下文切换。
-    if (ok) setScrollTrigger((n) => n + 1);
+    if (ok) {
+      setScrollTrigger((n) => n + 1);
+      useGuidedMissionStore.getState().notifyComposerSent('chat');
+    }
     return ok;
   };
 
@@ -770,7 +774,10 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
       attachments,
       followUpBehavior,
     );
-    if (ok) setScrollTrigger((value) => value + 1);
+    if (ok) {
+      setScrollTrigger((value) => value + 1);
+      useGuidedMissionStore.getState().notifyComposerSent('chat');
+    }
     return ok;
   };
 
@@ -800,6 +807,8 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
         useChatStore.getState().clearDraft(groupJid);
         selectTab(agent.id);
         setScrollTrigger((value) => value + 1);
+        useGuidedMissionStore.getState().notifyComposerSent('chat');
+        void loadAgents(groupJid);
         void refreshAgentMessages(groupJid, agent.id);
       }
       return ok;

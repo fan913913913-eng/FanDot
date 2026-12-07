@@ -4516,9 +4516,9 @@ async function generateAndApplyLLMTitle(
     const aiText = (firstAI?.content || '').slice(0, 500);
     const prompt =
       `根据以下对话生成一个简洁的中文标题，用于在会话列表中展示。要求：\n` +
-      `- 不超过 16 个字符\n` +
+      `- 不超过 10 个中文字符（最多 12 字）\n` +
       `- 概括用户的核心诉求\n` +
-      `- 不要加标点、引号、emoji、括号\n` +
+      `- 不要叫「新对话」，不要加标点、引号、emoji、括号\n` +
       `- 直接输出标题，不要解释\n\n` +
       `用户: ${userText}\n` +
       (aiText ? `AI: ${aiText}\n` : '');
@@ -4526,13 +4526,16 @@ async function generateAndApplyLLMTitle(
     const raw = await sdkQuery(prompt, { timeout: 20_000 });
     if (!raw) return;
 
-    const cleaned = raw
+    const cleanedRaw = raw
       .trim()
       .split('\n')[0]
       .replace(/^["'「『《【\[(]+|["'」』》】\])]+$/g, '')
-      .trim()
-      .slice(0, 20);
-    if (!cleaned) return;
+      .trim();
+    const cleaned =
+      Array.from(cleanedRaw).length > 12
+        ? Array.from(cleanedRaw).slice(0, 11).join('') + '…'
+        : cleanedRaw;
+    if (!cleaned || cleaned === '新对话') return;
 
     // Re-check title_source: user may have manually renamed during the LLM window.
     const currentAgent = getAgent(agentId);

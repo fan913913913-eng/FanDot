@@ -51,6 +51,7 @@ import {
   Brain,
   Check,
   ChevronDown,
+  Loader2,
   RefreshCw,
   Settings,
   Settings2,
@@ -247,7 +248,8 @@ function GroupConversation({ id }: { id: string }) {
       void loadProfiles();
     }
   }, [profiles.length, modelConfigs.length, loadProfiles]);
-  const { snapshot, verified, refreshing, error, refresh } = useBotGroup(id);
+  const { snapshot, verified, refreshing, error, refresh, applySnapshot } =
+    useBotGroup(id);
   const activeBotProfiles = useMemo(() => {
     const botIds = new Set(
       (snapshot?.members ?? [])
@@ -351,6 +353,22 @@ function GroupConversation({ id }: { id: string }) {
   const [older, setOlder] = useState<BotGroupMessage[]>([]),
     [more, setMore] = useState(false),
     [paging, setPaging] = useState(false);
+  const [optimisticMessages, setOptimisticMessages] = useState<
+    Array<{
+      id: string;
+      content: string;
+      mentions: string[];
+      created_at: string;
+      afterSeq: number;
+    }>
+  >([]);
+  const [awaitingReply, setAwaitingReply] = useState<{
+    afterSeq: number;
+    targetNames: string[];
+    startedAt: number;
+  } | null>(null);
+  const [waitingStartedAt, setWaitingStartedAt] = useState<number | null>(null);
+  const [waitingElapsedSec, setWaitingElapsedSec] = useState(0);
   const pageGeneration = useRef(0);
   const current = useRef(snapshot);
   current.current = snapshot;
@@ -364,6 +382,10 @@ function GroupConversation({ id }: { id: string }) {
     setOptions({ profiles: [], workspaces: [] });
     setDraft('');
     setMentions([]);
+    setOptimisticMessages([]);
+    setAwaitingReply(null);
+    setWaitingStartedAt(null);
+    setWaitingElapsedSec(0);
     void Promise.all([
       api.get<{
         enabled: boolean;
@@ -397,17 +419,33 @@ function GroupConversation({ id }: { id: string }) {
     setPaging(false);
     setMore(snapshot?.has_more ?? false);
   }, [snapshot]);
-  const finish = useCallback(() => {
-    refresh();
-  }, [refresh]);
+  const finish = useCallback(
+    (next?: BotGroupSnapshot | { snapshot?: BotGroupSnapshot } | null) => {
+      const nextSnapshot =
+        next && 'group' in next
+          ? next
+          : next && 'snapshot' in next
+            ? next.snapshot
+            : undefined;
+      if (nextSnapshot) {
+        applySnapshot(nextSnapshot);
+      } else {
+        refresh();
+      }
+    },
+    [applySnapshot, refresh],
+  );
   const mutate = async (path: string, body: Record<string, unknown>) => {
     const reply = await command.submit(path, 'PATCH', body);
-    finish();
+    finish(reply?.snapshot);
     return reply;
   };
   const pendingMessage =
     command.pending?.path === `/api/bot-groups/${id}/messages`;
   async function send() {
+    const outgoingContent = draft;
+    const outgoingMentions = mentions;
+    if (!outgoingContent.trim()) return;
     const availableMentionBots = (snapshot?.members ?? [])
       .filter((member) => member.kind === 'bot' && member.available)
       .map((member) => ({
@@ -415,27 +453,70 @@ function GroupConversation({ id }: { id: string }) {
         name: member.display_name,
       }));
     const resolvedMentions = extractMentionIds(
-      draft,
-      mentions,
+      outgoingContent,
+      outgoingMentions,
       availableMentionBots,
       8,
     );
+    const beforeSeq = snapshot?.last_seq ?? 0;
+    const mentionNameMap = new Map(
+      availableMentionBots.map((bot) => [bot.id, bot.name]),
+    );
+    const targetNames =
+      resolvedMentions.length > 0
+        ? resolvedMentions
+            .map((botId) => mentionNameMap.get(botId))
+            .filter((name): name is string => Boolean(name))
+        : availableMentionBots.slice(0, 3).map((bot) => bot.name);
+    const optimisticId = `optimistic:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
+    const willExpectBotReply =
+      availableMentionBots.length > 0 &&
+      (resolvedMentions.length > 0 ||
+        snapshot?.discussion?.settings?.enabled ||
+        (handoffsEnabled && dispatch && snapshot?.membership.role === 'owner'));
+    // Show the user's message immediately (0ms perceived latency) instead of waiting for HTTP + refetch.
+    setDraft('');
+    setMentions([]);
+    setOptimisticMessages((prev) => [
+      ...prev,
+      {
+        id: optimisticId,
+        content: outgoingContent,
+        mentions: resolvedMentions,
+        created_at: new Date().toISOString(),
+        afterSeq: beforeSeq,
+      },
+    ]);
+    if (willExpectBotReply) {
+      setAwaitingReply({
+        afterSeq: beforeSeq,
+        targetNames,
+        startedAt: Date.now(),
+      });
+    }
     const reply = await command.submit(
       `/api/bot-groups/${id}/messages`,
       'POST',
       {
-        content: draft,
+        content: outgoingContent,
         mentions: resolvedMentions,
         ...(handoffsEnabled
           ? { dispatch: dispatch && snapshot?.membership.role === 'owner' }
           : {}),
       },
     );
+    setOptimisticMessages((prev) =>
+      prev.filter((item) => item.id !== optimisticId),
+    );
     if (reply) {
-      setDraft('');
-      setMentions([]);
+      useGuidedMissionStore.getState().notifyComposerSent('group');
+      finish(reply.snapshot);
+    } else {
+      setDraft(outgoingContent);
+      setMentions(outgoingMentions);
+      setAwaitingReply(null);
+      finish();
     }
-    finish();
   }
   async function page() {
     if (!snapshot || paging) return;
@@ -508,12 +589,176 @@ function GroupConversation({ id }: { id: string }) {
   const post = useCallback(
     async (path: string, body: Record<string, unknown>) => {
       const reply = await commandRef.current.submit(path, 'POST', body);
-      finish();
+      finish(reply?.snapshot);
       return reply;
     },
     [finish],
   );
   const timelineMessages = snapshot ? [...older, ...snapshot.messages] : [];
+  const streamingHandoffs = useMemo(() => {
+    if (!snapshot?.handoffs?.length) return [];
+    const results: Array<{
+      id: string;
+      botId: string;
+      displayName: string;
+      partialText: string;
+      member: BotGroupSnapshot['members'][number] | undefined;
+    }> = [];
+    for (const task of snapshot.handoffs) {
+      if (task.state !== 'running') continue;
+      let partialText = '';
+      try {
+        const parsed = JSON.parse(task.progress || '{}') as {
+          partial_text?: unknown;
+        };
+        if (typeof parsed.partial_text === 'string') {
+          partialText = parsed.partial_text.trim();
+        }
+      } catch {
+        /* ignore malformed progress */
+      }
+      if (!partialText) continue;
+      const member = snapshot.members.find(
+        (m) => m.kind === 'bot' && m.subject_id === task.target_bot_id,
+      );
+      results.push({
+        id: task.id,
+        botId: task.target_bot_id,
+        displayName: member?.display_name ?? 'Dot',
+        partialText,
+        member,
+      });
+    }
+    return results;
+  }, [snapshot]);
+  const streamingBotIds = useMemo(
+    () => new Set(streamingHandoffs.map((item) => item.botId)),
+    [streamingHandoffs],
+  );
+  const streamingCharsTotal = useMemo(
+    () =>
+      streamingHandoffs.reduce((sum, item) => sum + item.partialText.length, 0),
+    [streamingHandoffs],
+  );
+  const activeBackendResponders = useMemo(() => {
+    if (!snapshot) return [] as string[];
+    const names: string[] = [];
+    const pushName = (botId: string) => {
+      if (streamingBotIds.has(botId)) return;
+      const display =
+        snapshot.members.find(
+          (member) => member.kind === 'bot' && member.subject_id === botId,
+        )?.display_name ?? 'Dot';
+      if (!names.includes(display)) names.push(display);
+    };
+    for (const task of snapshot.handoffs ?? []) {
+      if (task.state === 'pending' || task.state === 'running') {
+        pushName(task.target_bot_id);
+      }
+    }
+    if (snapshot.discussion?.run?.status === 'running') {
+      const activeMembers = (snapshot.discussion.member_tasks ?? []).filter(
+        (member) => member.state === 'active',
+      );
+      if (activeMembers.length > 0) {
+        for (const member of activeMembers) pushName(member.profile_id);
+      } else {
+        const coordId = snapshot.discussion.settings?.coordinator_profile_id;
+        if (coordId) pushName(coordId);
+      }
+    }
+    return names;
+  }, [snapshot, streamingBotIds]);
+  const isDiscussionRunning = snapshot?.discussion?.run?.status === 'running';
+  const hasBackendWaiting =
+    activeBackendResponders.length > 0 ||
+    (isDiscussionRunning && streamingHandoffs.length === 0);
+
+  useEffect(() => {
+    if (!awaitingReply) return;
+    if (hasBackendWaiting || streamingHandoffs.length > 0) {
+      setAwaitingReply(null);
+      return;
+    }
+    const hasNewBotMessage = (snapshot?.messages ?? []).some(
+      (msg) =>
+        msg.seq > awaitingReply.afterSeq &&
+        msg.author_kind === 'bot' &&
+        (msg.message_type ?? botGroupMessageType(msg)) !== 'status',
+    );
+    if (hasNewBotMessage) {
+      setAwaitingReply(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAwaitingReply(null);
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [
+    awaitingReply,
+    hasBackendWaiting,
+    streamingHandoffs.length,
+    snapshot?.messages,
+  ]);
+
+  const groupWaitingInfo = useMemo(() => {
+    if (command.busy && pendingMessage) {
+      return {
+        label: '正在发送消息…',
+        detail: '正在将消息投递给群聊成员',
+      };
+    }
+    if (hasBackendWaiting) {
+      const namesText =
+        activeBackendResponders.length > 0
+          ? activeBackendResponders.join('、')
+          : '团队成员';
+      const rawActivity = snapshot?.discussion?.run?.activity?.trim();
+      return {
+        label: `${namesText} 正在思考并回复…`,
+        detail:
+          rawActivity && rawActivity !== '正在回复…'
+            ? rawActivity
+            : '正在调用模型生成回复，完成后会自动显示',
+      };
+    }
+    if (awaitingReply) {
+      const namesText =
+        awaitingReply.targetNames.length > 0
+          ? awaitingReply.targetNames.join('、')
+          : '团队成员';
+      return {
+        label: `${namesText} 正在思考并回复…`,
+        detail: '已派发给团队成员，模型推理中请稍候',
+      };
+    }
+    return null;
+  }, [
+    command.busy,
+    pendingMessage,
+    hasBackendWaiting,
+    activeBackendResponders,
+    snapshot?.discussion?.run?.activity,
+    awaitingReply,
+  ]);
+
+  const isWaitingForReply = groupWaitingInfo !== null;
+  useEffect(() => {
+    if (!isWaitingForReply) {
+      setWaitingStartedAt(null);
+      setWaitingElapsedSec(0);
+      return;
+    }
+    const started = waitingStartedAt ?? awaitingReply?.startedAt ?? Date.now();
+    if (waitingStartedAt === null) setWaitingStartedAt(started);
+    const update = () => {
+      setWaitingElapsedSec(Math.max(0, Math.floor((Date.now() - started) / 1000)));
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [isWaitingForReply, waitingStartedAt, awaitingReply?.startedAt]);
+
   const selectedTask = snapshot?.handoffs?.find(
     (task) => context.content?.key === 'handoff:' + task.id,
   );
@@ -562,7 +807,14 @@ function GroupConversation({ id }: { id: string }) {
   useEffect(() => {
     if (timeline.current && stick.current)
       timeline.current.scrollTop = timeline.current.scrollHeight;
-  }, [snapshot?.last_seq, snapshot?.handoffs, keyboardHeight]);
+  }, [
+    snapshot?.last_seq,
+    snapshot?.handoffs,
+    optimisticMessages.length,
+    streamingCharsTotal,
+    isWaitingForReply,
+    keyboardHeight,
+  ]);
   function inspectTask(
     task: NonNullable<BotGroupSnapshot['handoffs']>[number],
   ) {
@@ -655,29 +907,30 @@ function GroupConversation({ id }: { id: string }) {
   const commandFeedback = (
     <>
       {command.error && <p role="alert">{command.error}</p>}
-      {command.pending && (
-        <div className="rounded-xl border p-3">
-          <p className="text-sm" role="status">
-            {command.busy
-              ? '正在提交，请稍候…'
-              : '有一项操作等待确认；重新连接只读取状态。'}
-          </p>
-          <button
-            className={button + ' mt-2'}
-            disabled={command.busy || !verified || !snapshot}
-            onClick={async () => {
-              const reply = await command.retry();
-              if (reply && pendingMessage) {
-                setDraft('');
-                setMentions([]);
-              }
-              finish();
-            }}
-          >
-            {command.busy ? '正在核对…' : '使用原标识重试操作'}
-          </button>
-        </div>
-      )}
+      {command.pending &&
+        !(pendingMessage && command.busy && optimisticMessages.length > 0) && (
+          <div className="rounded-xl border p-3">
+            <p className="text-sm" role="status">
+              {command.busy
+                ? '正在提交，请稍候…'
+                : '有一项操作等待确认；重新连接只读取状态。'}
+            </p>
+            <button
+              className={button + ' mt-2'}
+              disabled={command.busy || !verified || !snapshot}
+              onClick={async () => {
+                const reply = await command.retry();
+                if (reply && pendingMessage) {
+                  setDraft('');
+                  setMentions([]);
+                }
+                finish(reply);
+              }}
+            >
+              {command.busy ? '正在核对…' : '使用原标识重试操作'}
+            </button>
+          </div>
+        )}
     </>
   );
   return (
@@ -877,6 +1130,102 @@ function GroupConversation({ id }: { id: string }) {
                   ),
               )
               .map(activity)}
+            {optimisticMessages.map((msg) => (
+              <article
+                key={msg.id}
+                className="group-message opacity-85"
+                data-author-kind="user"
+                data-self="true"
+              >
+                <div className="flex min-h-11 items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="inline-flex min-w-0 flex-1 items-center gap-2">
+                    <span className="font-medium text-foreground">你</span>
+                    <span className="text-[11px] text-muted-foreground">
+                      发送中…
+                    </span>
+                  </span>
+                </div>
+                <div className="group-message-body">
+                  <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                    {msg.content}
+                  </p>
+                </div>
+              </article>
+            ))}
+            {streamingHandoffs.map((stream) => (
+              <article
+                key={'stream:' + stream.id}
+                className="group-message mb-2 w-full border-b border-border/75 pb-4"
+                data-author-kind="bot"
+                data-self="false"
+                aria-live="polite"
+              >
+                <div className="flex min-h-11 items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="inline-flex min-w-0 flex-1 items-center gap-2">
+                    <span className="inline-flex size-11 shrink-0 items-center justify-center">
+                      <BotIdentityAvatar
+                        bot={
+                          stream.member
+                            ? memberIdentity(stream.member)
+                            : {
+                                profile_id: stream.botId,
+                                name: stream.displayName,
+                              }
+                        }
+                        state="working"
+                      />
+                    </span>
+                    <span className="font-medium text-foreground">
+                      {stream.displayName}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-primary dark:bg-brand-950/60">
+                      <Loader2 className="size-3 animate-spin" />
+                      正在输出…
+                    </span>
+                  </span>
+                </div>
+                <div className="group-message-body">
+                  <ConversationMessageBody
+                    content={stream.partialText}
+                    bot
+                  />
+                </div>
+              </article>
+            ))}
+            {groupWaitingInfo && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mt-3 flex items-start gap-3 rounded-2xl border border-primary/20 bg-surface/90 px-4 py-3 text-sm shadow-xs"
+              >
+                <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-primary dark:bg-brand-950/60">
+                  <Loader2 className="size-4 animate-spin" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-foreground">
+                      {groupWaitingInfo.label}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex items-center gap-1"
+                    >
+                      <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:0ms]" />
+                      <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:150ms]" />
+                      <span className="size-1.5 animate-bounce rounded-full bg-primary [animation-delay:300ms]" />
+                    </span>
+                    {waitingElapsedSec > 0 && (
+                      <span className="ml-auto font-mono text-[11px] text-muted-foreground">
+                        已等待 {waitingElapsedSec}s
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {groupWaitingInfo.detail}
+                  </p>
+                </div>
+              </div>
+            )}
           </section>
           <ConversationDock>
             {owner &&
@@ -975,7 +1324,7 @@ function GroupConversation({ id }: { id: string }) {
               <MentionComposer
                 key={String(actor) + id}
                 value={
-                  pendingMessage
+                  pendingMessage && optimisticMessages.length === 0
                     ? String(command.pending?.body.content ?? '')
                     : draft
                 }
