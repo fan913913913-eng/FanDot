@@ -11,6 +11,22 @@ try {
   /* 无 .env 文件，跳过 */
 }
 
+// 默认开启 FanDot 核心功能开关，确保新克隆部署（未手动创建 .env）也不会漏掉任何产品功能。
+// 如需单独关闭某项能力，可在 .env 或启动环境变量中显式设为 false。
+const DEFAULT_ENABLED_FEATURE_FLAGS = [
+  'MINICLAW_PERSONAL_GOALS',
+  'MINICLAW_PERSONAL_MEMORY',
+  'MINICLAW_BOT_GROUPS',
+  'MINICLAW_BOT_HANDOFFS',
+  'MINICLAW_DURABLE_RUNTIME',
+] as const;
+
+for (const flag of DEFAULT_ENABLED_FEATURE_FLAGS) {
+  if (process.env[flag] === undefined) {
+    process.env[flag] = 'true';
+  }
+}
+
 // 让后端的 Node 全局 fetch（undici）走系统代理。
 // undici 默认【不读】HTTP_PROXY/HTTPS_PROXY 环境变量，导致 server-side fetch
 // （如官方 Claude OAuth 交换 https://api.anthropic.com/v1/oauth/token、连通性测试）
