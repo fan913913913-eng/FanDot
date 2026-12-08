@@ -26,6 +26,7 @@ import {
   botWorkAvatarState,
   handoffAvatarState,
   memberIdentity,
+  profileIdentity,
 } from '../components/common/bot-avatar/product-state';
 import {
   useCallback,
@@ -40,18 +41,11 @@ import { toast } from 'sonner';
 import { useProductContext } from '../components/layout/ContextPanel';
 import { Sheet } from '../components/ui/sheet';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../components/ui/dropdown-menu';
-import {
   ArrowLeft,
   ArrowUp,
   Brain,
-  Check,
-  ChevronDown,
   Loader2,
+  MessagesSquare,
   RefreshCw,
   Settings,
   Settings2,
@@ -244,10 +238,9 @@ function GroupConversation({ id }: { id: string }) {
   const updateProfile = useAgentProfilesStore((s) => s.updateProfile);
   const [thinkingSaving, setThinkingSaving] = useState(false);
   useEffect(() => {
-    if (profiles.length === 0 || modelConfigs.length === 0) {
-      void loadProfiles();
-    }
-  }, [profiles.length, modelConfigs.length, loadProfiles]);
+    // Always re-read on entry so a Dot's latest avatar replaces the cached one.
+    void loadProfiles();
+  }, [loadProfiles]);
   const { snapshot, verified, refreshing, error, refresh, applySnapshot } =
     useBotGroup(id);
   const activeBotProfiles = useMemo(() => {
@@ -306,10 +299,11 @@ function GroupConversation({ id }: { id: string }) {
     () => activeBotProfiles.filter((profile) => profile.owner_user_id === actor),
     [activeBotProfiles, actor],
   );
+  const teamThinkingOn = teamEffort !== 'off' && teamEffort !== 'inherit';
   const handleSelectTeamThinkingEffort = useCallback(
-    async (nextEffort: 'off' | 'low' | 'medium' | 'high') => {
+    async (nextEffort: 'off' | 'low') => {
       if (editableBotProfiles.length === 0 || thinkingSaving) return;
-      if (teamEffort === nextEffort) return;
+      if ((nextEffort === 'low') === teamThinkingOn) return;
       setThinkingSaving(true);
       try {
         await Promise.all(
@@ -319,20 +313,16 @@ function GroupConversation({ id }: { id: string }) {
             }),
           ),
         );
-        const labels = {
-          off: '关闭思考',
-          low: '低',
-          medium: '中',
-          high: '高',
-        } as const;
-        toast.success(`已将团队思考强度调整为「${labels[nextEffort]}」`);
+        toast.success(
+          nextEffort === 'low' ? '已开启团队思考' : '已关闭团队思考',
+        );
       } catch {
-        toast.error('更新团队思考强度失败，请稍后重试');
+        toast.error('切换团队思考模式失败，请稍后重试');
       } finally {
         setThinkingSaving(false);
       }
     },
-    [editableBotProfiles, teamEffort, thinkingSaving, updateProfile],
+    [editableBotProfiles, teamThinkingOn, thinkingSaving, updateProfile],
   );
   const command = useGroupCommand(id);
   const [enabled, setEnabled] = useState(false),
@@ -977,6 +967,58 @@ function GroupConversation({ id }: { id: string }) {
               .join(' · ')}
           </p>
         </div>
+        {owner && handoffsEnabled && snapshot && (
+          <button
+            type="button"
+            disabled={!configurable}
+            onClick={() => {
+              const nextEnabled = !snapshot.discussion?.settings?.enabled;
+              const body = buildDiscussionSettings(snapshot, {
+                enabled: nextEnabled,
+                ...(nextEnabled ? { policy: 'relay-v1' } : {}),
+              });
+              if (
+                nextEnabled &&
+                (!body.coordinator_profile_id ||
+                  !body.participant_profile_ids.length)
+              ) {
+                setSettingsOpen(true);
+                return;
+              }
+              void command
+                .submit(
+                  `/api/bot-groups/${id}/discussion-settings`,
+                  'PATCH',
+                  body,
+                )
+                .then(() => finish());
+            }}
+            className={
+              snapshot.discussion?.settings?.enabled
+                ? 'inline-flex shrink-0 items-center gap-2 rounded-full border border-primary/40 bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:opacity-50 cursor-pointer'
+                : 'inline-flex shrink-0 items-center gap-2 rounded-full border border-primary/40 bg-brand-50 px-3.5 py-1.5 text-xs font-semibold text-primary shadow-xs transition-colors hover:bg-brand-100 disabled:opacity-50 cursor-pointer'
+            }
+            title={
+              snapshot.discussion?.settings?.enabled
+                ? '已开启允许 Dot 相互回应（按轮讨论），点击可关闭'
+                : '当前已关闭，点击开启「允许 Dot 相互回应」按轮讨论'
+            }
+          >
+            {snapshot.discussion?.settings?.enabled ? (
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/80 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+              </span>
+            ) : (
+              <MessagesSquare className="size-3.5" />
+            )}
+            <span>
+              {snapshot.discussion?.settings?.enabled
+                ? '允许 Dot 相互回应 · 已开启'
+                : '允许 Dot 相互回应 · 已关闭'}
+            </span>
+          </button>
+        )}
         <PocketTrigger />
         <SettingsDrawerTrigger className="md:hidden shrink-0">
           <Settings size={18} />
@@ -1164,15 +1206,21 @@ function GroupConversation({ id }: { id: string }) {
                   <span className="inline-flex min-w-0 flex-1 items-center gap-2">
                     <span className="inline-flex size-11 shrink-0 items-center justify-center">
                       <BotIdentityAvatar
-                        bot={
-                          stream.member
-                            ? memberIdentity(stream.member)
-                            : {
-                                profile_id: stream.botId,
-                                name: stream.displayName,
-                              }
-                        }
+                        bot={(() => {
+                          const profile = profiles.find(
+                            (candidate) => candidate.id === stream.botId,
+                          );
+                          return profile
+                            ? profileIdentity(profile)
+                            : stream.member
+                              ? memberIdentity(stream.member)
+                              : {
+                                  profile_id: stream.botId,
+                                  name: stream.displayName,
+                                };
+                        })()}
                         state="working"
+                        size="lg"
                       />
                     </span>
                     <span className="font-medium text-foreground">
@@ -1228,40 +1276,101 @@ function GroupConversation({ id }: { id: string }) {
             )}
           </section>
           <ConversationDock>
-            {owner &&
-              handoffsEnabled &&
-              !snapshot.discussion?.settings?.enabled && (
-                <button
-                  type="button"
-                  className="min-h-11 px-3 text-left text-sm text-primary"
-                  aria-label="开启群聊讨论"
-                  disabled={!configurable}
-                  onClick={() => {
-                    const body = buildDiscussionSettings(snapshot, {
-                      enabled: true,
-                    });
-                    if (
-                      !body.coordinator_profile_id ||
-                      !body.participant_profile_ids.length
-                    )
-                      return;
-                    void command
-                      .submit(
-                        `/api/bot-groups/${id}/discussion-settings`,
-                        'PATCH',
-                        body,
-                      )
-                      .then(() => finish());
-                  }}
-                >
-                  {snapshot.discussion?.settings
-                    ? '继续群聊讨论'
-                    : '允许 Dot 相互回应'}
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    受模型用量上限约束
-                  </span>
-                </button>
-              )}
+            {owner && handoffsEnabled && (
+              <div
+                data-guide-anchor="group-mutual-reply-bar"
+                data-mutual-reply-enabled={String(
+                  !!snapshot.discussion?.settings?.enabled,
+                )}
+                className={
+                  snapshot.discussion?.settings?.enabled
+                    ? 'mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/35 bg-brand-50/85 px-3.5 py-2 text-xs shadow-xs'
+                    : 'mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-surface/95 px-3.5 py-2 text-xs shadow-xs'
+                }
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <MessagesSquare
+                    className={
+                      snapshot.discussion?.settings?.enabled
+                        ? 'size-4 shrink-0 text-primary'
+                        : 'size-4 shrink-0 text-primary/70'
+                    }
+                  />
+                  {snapshot.discussion?.settings?.enabled ? (
+                    <span className="truncate text-foreground">
+                      <span className="font-semibold text-primary">
+                        允许 Dot 相互回应（已开启）
+                      </span>
+                      <span className="mx-1.5 text-muted-foreground">·</span>
+                      <span className="text-muted-foreground">
+                        群内 Dot 会按轮依次接力互评
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="truncate text-muted-foreground">
+                      <span className="font-semibold text-foreground">
+                        允许 Dot 相互回应（已关闭）
+                      </span>
+                      <span className="mx-1.5">·</span>
+                      开启后群内 Dot 自动按轮接力讨论与互评
+                    </span>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {snapshot.discussion?.settings?.enabled ? (
+                    <button
+                      type="button"
+                      disabled={!configurable}
+                      onClick={() => {
+                        const body = buildDiscussionSettings(snapshot, {
+                          enabled: false,
+                        });
+                        void command
+                          .submit(
+                            `/api/bot-groups/${id}/discussion-settings`,
+                            'PATCH',
+                            body,
+                          )
+                          .then(() => finish());
+                      }}
+                      className="rounded-lg border border-border bg-background/90 px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 cursor-pointer"
+                    >
+                      关闭
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-guide-anchor="group-mutual-reply-enable"
+                      aria-label="开启允许 Dot 相互回应"
+                      disabled={!configurable}
+                      onClick={() => {
+                        const body = buildDiscussionSettings(snapshot, {
+                          enabled: true,
+                          policy: 'relay-v1',
+                        });
+                        if (
+                          !body.coordinator_profile_id ||
+                          !body.participant_profile_ids.length
+                        ) {
+                          setSettingsOpen(true);
+                          return;
+                        }
+                        void command
+                          .submit(
+                            `/api/bot-groups/${id}/discussion-settings`,
+                            'PATCH',
+                            body,
+                          )
+                          .then(() => finish());
+                      }}
+                      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 disabled:opacity-50 cursor-pointer"
+                    >
+                      开启 · 允许 Dot 相互回应
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             {owner &&
             ([
               snapshot.discussion?.current_task,
@@ -1356,69 +1465,30 @@ function GroupConversation({ id }: { id: string }) {
             {(editableBotProfiles.length > 0 || teamModelInfo.summary) && (
               <div className="flex flex-wrap items-center gap-2 px-1 pt-1.5">
                 {editableBotProfiles.length > 0 && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        disabled={thinkingSaving}
-                        aria-label="选择团队思考强度"
-                        title="调整当前群聊中我方 Dot 的思考强度（关 / 低 / 中 / 高）"
-                        className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer ${
-                          teamEffort !== 'off' && teamEffort !== 'inherit'
-                            ? 'border-violet-300/80 bg-violet-50 font-medium text-violet-700 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-300'
-                            : 'border-border bg-background text-muted-foreground hover:bg-surface-hover hover:text-foreground'
-                        }`}
-                      >
-                        <Brain className="size-3.5 shrink-0" />
-                        <span>
-                          {teamEffort === 'off' || teamEffort === 'inherit'
-                            ? '思考 · 关'
-                            : teamEffort === 'low'
-                              ? '思考 · 低'
-                              : teamEffort === 'high' ||
-                                  teamEffort === 'xhigh' ||
-                                  teamEffort === 'max'
-                                ? '思考 · 高'
-                                : '思考 · 中'}
-                        </span>
-                        <ChevronDown className="size-3 shrink-0 opacity-70" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      side="top"
-                      align="start"
-                      className="w-36"
-                    >
-                      {(
-                        [
-                          ['off', '关闭思考'],
-                          ['low', '低 (low)'],
-                          ['medium', '中 (medium)'],
-                          ['high', '高 (high)'],
-                        ] as const
-                      ).map(([value, label]) => {
-                        const selected =
-                          value === 'off'
-                            ? teamEffort === 'off' ||
-                              teamEffort === 'inherit'
-                            : teamEffort === value;
-                        return (
-                          <DropdownMenuItem
-                            key={value}
-                            onSelect={() =>
-                              void handleSelectTeamThinkingEffort(value)
-                            }
-                            className="flex items-center justify-between text-xs cursor-pointer"
-                          >
-                            <span>{label}</span>
-                            {selected && (
-                              <Check className="size-3.5 text-primary" />
-                            )}
-                          </DropdownMenuItem>
-                        );
-                      })}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <button
+                    type="button"
+                    disabled={thinkingSaving}
+                    aria-pressed={teamThinkingOn}
+                    aria-label={teamThinkingOn ? '思考 · 开' : '思考 · 关'}
+                    title={
+                      teamThinkingOn
+                        ? '当前已开启团队思考，点击关闭'
+                        : '当前已关闭团队思考，点击开启'
+                    }
+                    onClick={() =>
+                      void handleSelectTeamThinkingEffort(
+                        teamThinkingOn ? 'off' : 'low',
+                      )
+                    }
+                    className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer ${
+                      teamThinkingOn
+                        ? 'border-primary/40 bg-brand-50 font-medium text-primary'
+                        : 'border-border bg-background text-muted-foreground hover:bg-surface-hover hover:text-foreground'
+                    }`}
+                  >
+                    <Brain className="size-3.5 shrink-0" />
+                    <span>{teamThinkingOn ? '思考 · 开' : '思考 · 关'}</span>
+                  </button>
                 )}
                 {teamModelInfo.summary && (
                   <span

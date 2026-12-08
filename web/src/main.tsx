@@ -9,6 +9,20 @@ import { cleanupLegacyPwaArtifacts } from './utils/legacyPwaCleanup';
 import './features/pocket/installation';
 
 if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    try {
+      const key = 'fandot.chunk_reload_at';
+      const last = Number(sessionStorage.getItem(key) || '0');
+      if (Date.now() - last > 10_000) {
+        sessionStorage.setItem(key, String(Date.now()));
+        window.location.reload();
+      }
+    } catch {
+      window.location.reload();
+    }
+  });
+
   window.__MINICLAW_HASH_ROUTER__ = shouldUseHashRouter();
   if (window.__MINICLAW_HASH_ROUTER__) {
     const entry = initialHashRoute(window.location, APP_BASE);

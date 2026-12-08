@@ -10,6 +10,7 @@ import {
   getWorkspaceAgentProfileId,
 } from './db.js';
 import { getSystemSettings } from './runtime-config.js';
+import { canExecuteOnHost } from './host-execution-policy.js';
 import type { AgentProfile, RegisteredGroup } from './types.js';
 import { logger } from './logger.js';
 
@@ -51,8 +52,7 @@ export function resolveEffectiveAgentProfile(
 ): AgentProfile | undefined {
   if (!profile) return undefined;
   const owner = getUserById(profile.owner_user_id);
-  const canUseHostResources =
-    owner?.role === 'admin' && owner.status === 'active';
+  const canUseHostResources = canExecuteOnHost(owner);
   const contextSource = !canUseHostResources
     ? 'managed'
     : profile.is_default

@@ -7,8 +7,12 @@ import {
   Ellipsis,
   ImageDown,
   Target,
+  ThumbsDown,
+  ThumbsUp,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { api } from '../../api/client';
+import { showToast } from '../../utils/toast';
 import {
   Tooltip,
   TooltipContent,
@@ -233,6 +237,8 @@ export const MessageBubble = memo(
     modelName,
   }: MessageBubbleProps) {
     const [copied, setCopied] = useState(false);
+    const [feedbackScore, setFeedbackScore] = useState<-1 | 1 | null>(null);
+    const [savingFeedback, setSavingFeedback] = useState(false);
     const [lightboxState, setLightboxState] = useState<{
       images: string[];
       index: number;
@@ -350,6 +356,42 @@ export const MessageBubble = memo(
         document.body.removeChild(textarea);
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
+      }
+    };
+
+    const feedbackPath = (() => {
+      if (!message.is_from_me || !message.chat_jid || !message.id) return null;
+      const marker = message.chat_jid.lastIndexOf('#agent:');
+      if (marker < 1) return null;
+      const workspace = message.chat_jid.slice(0, marker),
+        session = message.chat_jid.slice(marker + 7);
+      if (!session) return null;
+      return `/api/groups/${encodeURIComponent(workspace)}/sessions/${encodeURIComponent(session)}/messages/${encodeURIComponent(message.id)}/feedback`;
+    })();
+
+    const handleFeedback = async (score: -1 | 1) => {
+      if (savingFeedback) return;
+      if (!feedbackPath) {
+        setFeedbackScore(score);
+        showToast(score === 1 ? '已收到您的正向反馈' : '已收到您的改进反馈');
+        return;
+      }
+      setSavingFeedback(true);
+      try {
+        const current = await api.get<{ feedback: { version: number } | null }>(
+          feedbackPath,
+        );
+        await api.put(feedbackPath, {
+          score,
+          expectedVersion: current.feedback?.version ?? 0,
+          requestId: crypto.randomUUID(),
+        });
+        setFeedbackScore(score);
+        showToast('反馈已保存');
+      } catch {
+        showToast('反馈未保存', '请稍后重试。');
+      } finally {
+        setSavingFeedback(false);
       }
     };
 
@@ -625,7 +667,41 @@ export const MessageBubble = memo(
             </div>
           )}
 
-          {/* Token usage (compact mode) */}
+          {/* Inline feedback & actions at end of AI message (compact mode) */}
+          {isAI && (
+            <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+              <button
+                type="button"
+                disabled={savingFeedback}
+                onClick={() => void handleFeedback(1)}
+                aria-label="有帮助"
+                title="有帮助"
+                className={`inline-flex h-7 items-center gap-1 rounded-md px-2 transition-colors disabled:opacity-50 cursor-pointer ${
+                  feedbackScore === 1
+                    ? 'bg-brand-50 text-primary font-medium dark:bg-brand-950/60'
+                    : 'hover:bg-foreground/5 hover:text-foreground'
+                }`}
+              >
+                <ThumbsUp className="h-3.5 w-3.5" />
+                <span>有帮助</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingFeedback}
+                onClick={() => void handleFeedback(-1)}
+                aria-label="没帮助"
+                title="没帮助"
+                className={`inline-flex h-7 items-center gap-1 rounded-md px-2 transition-colors disabled:opacity-50 cursor-pointer ${
+                  feedbackScore === -1
+                    ? 'bg-destructive/10 text-destructive font-medium'
+                    : 'hover:bg-foreground/5 hover:text-foreground'
+                }`}
+              >
+                <ThumbsDown className="h-3.5 w-3.5" />
+                <span>没帮助</span>
+              </button>
+            </div>
+          )}
 
           {lightboxState && (
             <ImageLightbox
@@ -645,7 +721,6 @@ export const MessageBubble = memo(
               }}
               chatJid={message.chat_jid}
               messageId={message.id}
-              allowFeedback={isAI}
               onDetails={() => setShowDetails(true)}
               onShareImage={isAI ? () => setShowShareDialog(true) : undefined}
             />
@@ -765,7 +840,7 @@ export const MessageBubble = memo(
                 avatar_color: agentAvatarColor,
                 avatar_shape: agentAvatarShape,
               }}
-              size="sm"
+              size="lg"
             />
           ) : (
             <EmojiAvatar
@@ -773,7 +848,7 @@ export const MessageBubble = memo(
               emoji={agentIdentity.emoji}
               color={agentIdentity.color}
               fallbackChar={agentIdentity.fallbackChar}
-              size="sm"
+              size="lg"
             />
           )}
           <span className="text-xs text-foreground/80 font-semibold">
@@ -889,11 +964,46 @@ export const MessageBubble = memo(
               {/* Token usage */}
             </div>
 
-            {/* Action toolbar — below content, Claude-style */}
-            <div className="flex items-center gap-0.5 mt-1 opacity-100 transition-opacity">
+            {/* Action & feedback toolbar — at the end of every AI message */}
+            <div className="mt-2.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
               <button
+                type="button"
+                disabled={savingFeedback}
+                onClick={() => void handleFeedback(1)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 transition-colors disabled:opacity-50 cursor-pointer ${
+                  feedbackScore === 1
+                    ? 'bg-brand-50 text-primary font-medium dark:bg-brand-950/60'
+                    : 'hover:bg-foreground/5 hover:text-foreground'
+                }`}
+                title="有帮助"
+                aria-label="有帮助"
+              >
+                <ThumbsUp className="w-3.5 h-3.5" />
+                <span>有帮助</span>
+              </button>
+              <button
+                type="button"
+                disabled={savingFeedback}
+                onClick={() => void handleFeedback(-1)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 transition-colors disabled:opacity-50 cursor-pointer ${
+                  feedbackScore === -1
+                    ? 'bg-destructive/10 text-destructive font-medium'
+                    : 'hover:bg-foreground/5 hover:text-foreground'
+                }`}
+                title="没帮助"
+                aria-label="没帮助"
+              >
+                <ThumbsDown className="w-3.5 h-3.5" />
+                <span>没帮助</span>
+              </button>
+              <span
+                className="mx-0.5 h-3.5 w-px bg-border/70"
+                aria-hidden="true"
+              />
+              <button
+                type="button"
                 onClick={handleCopy}
-                className="min-h-11 min-w-11 px-2 rounded-md flex items-center gap-1 text-muted-foreground hover:text-foreground hover:bg-foreground/5 text-xs cursor-pointer transition-colors"
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-muted-foreground hover:text-foreground hover:bg-foreground/5 cursor-pointer transition-colors"
                 title="复制"
                 aria-label="复制消息"
               >
@@ -904,17 +1014,19 @@ export const MessageBubble = memo(
                 )}
               </button>
               <button
+                type="button"
                 onClick={() => setShowShareDialog(true)}
-                className="min-h-11 min-w-11 px-2 rounded-md flex items-center gap-1 text-muted-foreground hover:text-foreground hover:bg-foreground/5 text-xs max-lg:hidden cursor-pointer transition-colors"
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-muted-foreground hover:text-foreground hover:bg-foreground/5 max-lg:hidden cursor-pointer transition-colors"
                 title="分享"
                 aria-label="生成分享图片"
               >
                 <ImageDown className="w-3.5 h-3.5" />
               </button>
               <button
+                type="button"
                 ref={actions}
                 onClick={handleMenuButton}
-                className="min-h-11 min-w-11 px-2 rounded-md flex items-center gap-1 text-muted-foreground hover:text-foreground hover:bg-foreground/5 text-xs cursor-pointer transition-colors"
+                className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-muted-foreground hover:text-foreground hover:bg-foreground/5 cursor-pointer transition-colors"
                 title="更多"
                 aria-label="消息菜单"
               >
@@ -942,7 +1054,6 @@ export const MessageBubble = memo(
             }}
             chatJid={message.chat_jid}
             messageId={message.id}
-            allowFeedback
             onDetails={() => setShowDetails(true)}
             onShareImage={() => setShowShareDialog(true)}
           />

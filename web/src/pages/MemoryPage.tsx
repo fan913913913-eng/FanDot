@@ -60,12 +60,16 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import {
   KIND_META,
+  STATUS_META,
   WORKSPACE_MEMORY_KINDS,
+  WORKSPACE_MEMORY_STATUSES,
   memoryItemPath,
   memoryItemsPath,
   memoryKindCounts,
+  memoryResolvePath,
   memoryVersionsPath,
   revisionConflictFrom,
+  type MemoryConflictReport,
   type RevisionConflict,
   type WorkspaceMemoryCollection,
   type WorkspaceMemoryItem,
@@ -73,6 +77,7 @@ import {
   type WorkspaceMemoryKind,
   type WorkspaceMemoryProvenance,
   type WorkspaceMemorySearchResult,
+  type WorkspaceMemoryStatus,
   type WorkspaceMemoryVersion,
   type WorkspaceMemoryVersionsResult,
   type WorkspaceSummary,
@@ -237,6 +242,18 @@ export function MemoryPage() {
   const [loadingMore, setLoadingMore] = useState(false);
 
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [statusFilter, setStatusFilter] =
+    useState<WorkspaceMemoryStatus>('active');
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({
+    active: 0,
+    conflicted: 0,
+    superseded: 0,
+    deleted: 0,
+  });
+  const [conflictHints, setConflictHints] = useState<
+    Record<string, MemoryConflictReport>
+  >({});
+  const [resolving, setResolving] = useState(false);
   const [query, setQuery] = useState('');
   const queryRef = useRef('');
   const kindFilterRef = useRef<KindFilter>('all');
@@ -458,7 +475,11 @@ export function MemoryPage() {
   ]);
 
   const loadItems = useCallback(
-    async (options?: { append?: boolean; cursor?: string | null }) => {
+    async (options?: {
+      append?: boolean;
+      cursor?: string | null;
+      status?: WorkspaceMemoryStatus;
+    }) => {
       const workspaceJid = selectedWorkspaceJid;
       const workspaceEpoch = workspaceEpochRef.current;
       if (!workspaceJid || !isCurrentWorkspace(workspaceJid, workspaceEpoch)) {
@@ -466,11 +487,12 @@ export function MemoryPage() {
         return;
       }
       const append = options?.append === true;
+      const targetStatus = options?.status ?? statusFilter;
       const requestGeneration = ++listGenerationRef.current;
       append ? setLoadingMore(true) : setListLoading(true);
       try {
         const params = new URLSearchParams({
-          status: 'active',
+          status: targetStatus,
           limit: '100',
         });
         if (options?.cursor) params.set('cursor', options.cursor);
@@ -485,6 +507,9 @@ export function MemoryPage() {
         }
         setStoreRevision(data.storeRevision);
         setNextCursor(data.nextCursor);
+        if (data.statusCounts) {
+          setStatusCounts(data.statusCounts);
+        }
         setItems((current) =>
           append ? [...current, ...data.items] : data.items,
         );
@@ -506,7 +531,7 @@ export function MemoryPage() {
         }
       }
     },
-    [isCurrentWorkspace, selectedWorkspaceJid],
+    [isCurrentWorkspace, selectedWorkspaceJid, statusFilter],
   );
 
   useEffect(() => {
@@ -639,6 +664,12 @@ export function MemoryPage() {
           return;
         }
         syncSelectedItem(itemData.item);
+        if (itemData.conflictReport) {
+          setConflictHints((prev) => ({
+            ...prev,
+            [itemData.item.id]: itemData.conflictReport!,
+          }));
+        }
         setVersions(versionData.versions);
         setVersionNextCursor(versionData.nextCursor);
         setStoreRevision(
@@ -767,6 +798,8 @@ export function MemoryPage() {
               : {}),
           },
           idempotencyKey: createIdempotencyKey.current,
+          checkConflicts: true,
+          autoSupersede: true,
         },
       );
       if (
@@ -777,8 +810,28 @@ export function MemoryPage() {
       }
       setCreateOpen(false);
       setStoreRevision(result.storeRevision);
-      toast.success('已添加到当前工作区记忆');
-      await refreshMemoryView();
+      const report = result.conflictReport;
+      if (report && report.relation === 'conflict') {
+        setConflictHints((prev) => ({ ...prev, [result.item.id]: report }));
+        setStatusFilter('conflicted');
+        toast.warning(
+          `检测到语义冲突：${report.reason || '与已有记忆存在矛盾'}，已暂存到「冲突待处理」`,
+        );
+        await loadItems({ status: 'conflicted' });
+      } else if (report && report.relation === 'supersede') {
+        toast.success(
+          `已保存并自动取代旧记忆「${report.target?.title || '旧条目'}」`,
+        );
+        await refreshMemoryView();
+      } else if (report && report.relation === 'duplicate') {
+        toast.info(
+          `检测到重复记忆，已保留已有条目「${report.target?.title || '已有记忆'}」，未重复创建`,
+        );
+        await refreshMemoryView();
+      } else {
+        toast.success('已添加到当前工作区记忆');
+        await refreshMemoryView();
+      }
       if (
         !isCurrentWorkspace(workspaceJid, workspaceEpoch) ||
         createGenerationRef.current !== requestGeneration
@@ -923,6 +976,88 @@ export function MemoryPage() {
   const reloadAfterConflict = async () => {
     if (!selectedItem) return;
     await loadDetail(selectedItem.id, { discardDraft: true });
+  };
+
+  const handleResolveConflict = async (
+    action: 'keep_new' | 'keep_old' | 'keep_both',
+  ) => {
+    if (!selectedWorkspaceJid || !selectedItem || resolving) return;
+    setResolving(true);
+    try {
+      const hint = conflictHints[selectedItem.id];
+      const result = await api.post<WorkspaceMemoryItemResult>(
+        memoryResolvePath(selectedWorkspaceJid, selectedItem.id),
+        {
+          expectedRevision: selectedItem.revision,
+          action,
+          ...(action === 'keep_new' && hint?.target
+            ? {
+                supersedeItemId: hint.target.id,
+                supersedeExpectedRevision: hint.target.revision,
+              }
+            : {}),
+          provenance: { observedAt: new Date().toISOString() },
+        },
+      );
+      setStoreRevision(result.storeRevision);
+      setConflictHints((prev) => {
+        const next = { ...prev };
+        delete next[selectedItem.id];
+        return next;
+      });
+      toast.success(
+        action === 'keep_old'
+          ? '已保留旧记忆，并将此条移入「已取代」'
+          : action === 'keep_both'
+            ? '已将该条恢复为生效记忆，与旧记忆并存'
+            : result.supersededItem
+              ? `已采纳新记忆，并将旧记忆「${result.supersededItem.title || '旧条目'}」移入「已取代」`
+              : '已采纳此条为生效记忆',
+      );
+      syncSelectedItem(null);
+      setVersions([]);
+      setShowDetail(false);
+      await refreshMemoryView();
+    } catch (error) {
+      const nextConflict = revisionConflictFrom(error);
+      if (nextConflict) {
+        setConflict(nextConflict);
+      } else {
+        toast.error(getErrorMessage(error, '处理记忆冲突失败'));
+      }
+    } finally {
+      setResolving(false);
+    }
+  };
+
+  const handleRestoreSuperseded = async () => {
+    if (!selectedWorkspaceJid || !selectedItem || resolving) return;
+    setResolving(true);
+    try {
+      const result = await api.patch<WorkspaceMemoryItemResult>(
+        memoryItemPath(selectedWorkspaceJid, selectedItem.id),
+        {
+          expectedRevision: selectedItem.revision,
+          status: 'active',
+          provenance: { observedAt: new Date().toISOString() },
+        },
+      );
+      setStoreRevision(result.storeRevision);
+      toast.success('已重新启用为生效记忆');
+      syncSelectedItem(null);
+      setVersions([]);
+      setShowDetail(false);
+      await refreshMemoryView();
+    } catch (error) {
+      const nextConflict = revisionConflictFrom(error);
+      if (nextConflict) {
+        setConflict(nextConflict);
+      } else {
+        toast.error(getErrorMessage(error, '恢复记忆失败'));
+      }
+    } finally {
+      setResolving(false);
+    }
   };
 
   const itemSnippet = (itemId: string): string | undefined =>
@@ -1119,6 +1254,73 @@ export function MemoryPage() {
                   })}
                 </div>
 
+                <div className="flex flex-wrap items-center gap-2">
+                  {WORKSPACE_MEMORY_STATUSES.map((st) => {
+                    const count = statusCounts[st] ?? 0;
+                    const activeTab = statusFilter === st;
+                    const hasConflicts = st === 'conflicted' && count > 0;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        data-guide-anchor={
+                          st === 'conflicted'
+                            ? 'memory-tab-conflicted'
+                            : undefined
+                        }
+                        data-has-conflicts={
+                          st === 'conflicted'
+                            ? count > 0
+                              ? 'true'
+                              : 'false'
+                            : undefined
+                        }
+                        data-conflict-count={
+                          st === 'conflicted' ? String(count) : undefined
+                        }
+                        data-tab-active={
+                          st === 'conflicted'
+                            ? activeTab
+                              ? 'true'
+                              : 'false'
+                            : undefined
+                        }
+                        onClick={() => {
+                          setStatusFilter(st);
+                          setQuery('');
+                          setSearchHits(null);
+                          syncSelectedItem(null);
+                          setVersions([]);
+                          setShowDetail(false);
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                          activeTab
+                            ? st === 'conflicted'
+                              ? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-500 dark:bg-amber-950/50 dark:text-amber-200'
+                              : 'border-primary bg-brand-50 text-primary dark:bg-brand-950/50'
+                            : hasConflicts
+                              ? 'border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300'
+                              : 'border-border bg-surface/70 text-muted-foreground hover:bg-surface-hover hover:text-foreground'
+                        }`}
+                      >
+                        {st === 'conflicted' && count > 0 && (
+                          <AlertTriangle className="size-3.5 text-amber-600 dark:text-amber-400" />
+                        )}
+                        <span>{STATUS_META[st].label}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                            hasConflicts
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-background/80 text-muted-foreground'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <div className="relative flex-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1162,7 +1364,7 @@ export function MemoryPage() {
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {searchHits
                             ? `${searchHits.length} 条搜索结果`
-                            : `${visibleItems.length} 条活跃记忆`}
+                            : `${visibleItems.length} 条${STATUS_META[statusFilter].label}记忆`}
                         </p>
                       </div>
                       {kindFilter !== 'all' && (
@@ -1185,7 +1387,10 @@ export function MemoryPage() {
                       </div>
                     )}
 
-                    <div className="max-h-[620px] space-y-2 overflow-y-auto pr-1">
+                    <div
+                      data-guide-anchor="memory-list"
+                      className="max-h-[620px] space-y-2 overflow-y-auto pr-1"
+                    >
                       {listLoading && visibleItems.length === 0 && (
                         <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
                           <Loader2 className="size-4 animate-spin" />
@@ -1198,7 +1403,7 @@ export function MemoryPage() {
                           <p className="mt-3 text-sm font-medium text-foreground">
                             {query.trim()
                               ? '没有匹配的记忆'
-                              : '这个工作区还没有记忆'}
+                              : STATUS_META[statusFilter].emptyHint}
                           </p>
                           <p className="mt-1 text-xs leading-5 text-muted-foreground">
                             {query.trim()
@@ -1275,6 +1480,22 @@ export function MemoryPage() {
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
                               <MemoryKindBadge kind={selectedItem.kind} />
+                              <Badge
+                                variant="outline"
+                                className={
+                                  selectedItem.status === 'conflicted'
+                                    ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                                    : selectedItem.status === 'deleted'
+                                      ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                                      : selectedItem.status === 'superseded'
+                                        ? 'border-border bg-surface text-muted-foreground'
+                                        : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                }
+                              >
+                                {STATUS_META[
+                                  selectedItem.status as WorkspaceMemoryStatus
+                                ]?.label ?? selectedItem.status}
+                              </Badge>
                               <Badge variant="outline">
                                 Revision {selectedItem.revision}
                               </Badge>
@@ -1283,7 +1504,7 @@ export function MemoryPage() {
                               {selectedItem.title || '无标题记忆'}
                             </h2>
                           </div>
-                          {canModify && (
+                          {canModify && selectedItem.status !== 'deleted' && (
                             <Button
                               variant="destructive"
                               onClick={() => setForgetOpen(true)}
@@ -1293,6 +1514,96 @@ export function MemoryPage() {
                             </Button>
                           )}
                         </div>
+
+                        {canModify && selectedItem.status === 'conflicted' && (
+                          <div
+                            data-guide-anchor="memory-conflict-resolver"
+                            className="rounded-xl border border-amber-300/90 bg-amber-50/75 p-4 dark:border-amber-800/70 dark:bg-amber-950/35"
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                              <div className="min-w-0 flex-1 space-y-2.5">
+                                <div>
+                                  <div className="text-sm font-semibold text-foreground">
+                                    语义冲突待裁决（当前未进入召回）
+                                  </div>
+                                  <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                                    {conflictHints[selectedItem.id]?.reason ||
+                                      '系统检测到这条新记忆与已有生效记忆可能存在矛盾。请选择如何处理：'}
+                                  </p>
+                                </div>
+                                {conflictHints[selectedItem.id]?.target && (
+                                  <div className="rounded-lg border border-border/80 bg-background/90 p-2.5 text-xs">
+                                    <div className="font-medium text-muted-foreground">
+                                      已有生效记忆：
+                                      {conflictHints[selectedItem.id]?.target
+                                        ?.title || '无标题'}
+                                    </div>
+                                    <p className="mt-1 line-clamp-3 text-foreground/90">
+                                      {
+                                        conflictHints[selectedItem.id]?.target
+                                          ?.content
+                                      }
+                                    </p>
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Button
+                                    size="sm"
+                                    disabled={resolving}
+                                    onClick={() =>
+                                      void handleResolveConflict('keep_new')
+                                    }
+                                  >
+                                    {resolving && (
+                                      <Loader2 className="animate-spin" />
+                                    )}
+                                    采纳此条（取代旧记忆）
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={resolving}
+                                    onClick={() =>
+                                      void handleResolveConflict('keep_both')
+                                    }
+                                  >
+                                    保留两条并存
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={resolving}
+                                    onClick={() =>
+                                      void handleResolveConflict('keep_old')
+                                    }
+                                  >
+                                    舍弃此条（保留旧记忆）
+                                  </Button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {canModify && selectedItem.status === 'superseded' && (
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/80 px-4 py-3 text-xs text-muted-foreground">
+                            <span>
+                              这条记忆已被更新的记忆取代，当前不参与召回，仅作历史留档。
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={resolving}
+                              onClick={() => void handleRestoreSuperseded()}
+                            >
+                              {resolving && (
+                                <Loader2 className="animate-spin" />
+                              )}
+                              重新启用为生效
+                            </Button>
+                          </div>
+                        )}
 
                         {conflict && (
                           <div
@@ -1325,7 +1636,10 @@ export function MemoryPage() {
                           </div>
                         )}
 
-                        <div className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4 text-sm sm:grid-cols-3">
+                        <div
+                          data-guide-anchor="memory-write-record"
+                          className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4 text-sm sm:grid-cols-3"
+                        >
                           <div>
                             <div className="text-xs text-muted-foreground">
                               来源
@@ -1418,7 +1732,7 @@ export function MemoryPage() {
                           />
                         </div>
 
-                        {canModify && (
+                        {canModify && selectedItem.status !== 'deleted' && (
                           <div className="flex flex-wrap items-center gap-3">
                             <Button
                               onClick={() => void handleSave()}

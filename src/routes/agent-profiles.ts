@@ -184,7 +184,7 @@ agentProfileRoutes.post('/quick-create', authMiddleware, async (c) => {
   const deps = getWebDeps();
   if (!deps) return c.json({ error: 'Server not initialized' }, 503);
   const docker =
-    actor.role === 'admin' && !getSystemSettings().adminHostOnlyMode
+    canExecuteOnHost(actor) && !getSystemSettings().adminHostOnlyMode
       ? await isDockerAvailable()
       : true;
   return withCapabilityScopeLocks(
@@ -193,9 +193,9 @@ agentProfileRoutes.post('/quick-create', authMiddleware, async (c) => {
       const user = getUserById(actor.id);
       if (!user || user.status !== 'active' || user.deleted_at)
         return c.json({ error: '账号不可用' }, 403);
-      const executionMode =
-        user.role === 'admin' &&
-        (getSystemSettings().adminHostOnlyMode || !docker)
+      const executionMode = canExecuteOnHost(user)
+        ? 'host'
+        : !docker
           ? 'host'
           : 'container';
       if (executionMode === 'host' && !canExecuteOnHost(user))
@@ -294,7 +294,7 @@ agentProfileRoutes.post('/', authMiddleware, async (c) => {
       const invalidReferences = validateRuntimePolicyReferences(
         user.id,
         runtimePolicy,
-        user.role === 'admin',
+        canExecuteOnHost(user),
       );
       if (hasInvalidRuntimePolicyReferences(invalidReferences)) {
         return c.json(
@@ -637,7 +637,7 @@ agentProfileRoutes.patch('/:id', authMiddleware, async (c) => {
         const invalidReferences = validateRuntimePolicyReferences(
           user.id,
           effectiveRuntimePolicy,
-          user.role === 'admin',
+          canExecuteOnHost(user),
         );
         if (hasInvalidRuntimePolicyReferences(invalidReferences)) {
           return c.json(

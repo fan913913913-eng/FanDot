@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { api } from '../../api/client';
-import { BotAvatar } from '../../components/common/BotAvatar';
+import { BotIdentityAvatar } from '../../components/common/BotIdentityAvatar';
+import { profileIdentity } from '../../components/common/bot-avatar/product-state';
 import { useAuthStore } from '../../stores/auth';
 import { getAgentProfileDisplayName } from '../../utils/agent-product';
 import { useGroupCommand } from './useBotGroup';
@@ -16,6 +17,8 @@ type DotChoice = {
   avatar_shape?: string | null;
   avatar_url?: string | null;
 };
+
+const DEFAULT_GROUP_NAME = '团队群聊';
 
 /** Shared by the conversation drawer and the group page. One command commits
  * the whole roster, retaining the same receipt across a lost response/reload. */
@@ -35,7 +38,7 @@ export function CreateBotGroupForm({
   const [hasWorkspace, setHasWorkspace] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [name, setName] = useState('');
+  const [name, setName] = useState(DEFAULT_GROUP_NAME);
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -44,7 +47,7 @@ export function CreateBotGroupForm({
     setSelected([]);
     setSearch('');
     setHasWorkspace(false);
-    setName('');
+    setName(DEFAULT_GROUP_NAME);
     Promise.all([
       api.get<{ enabled: boolean }>('/api/bot-groups/availability'),
       api.get<{
@@ -163,15 +166,9 @@ export function CreateBotGroupForm({
               key={dot.id}
               className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 hover:bg-accent/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:checked]:bg-accent/10"
             >
-              <BotAvatar
-                botId={dot.id}
-                name={dot.name}
-                imageUrl={dot.avatar_url}
-                emoji={dot.avatar_emoji}
-                color={dot.avatar_color}
-                shape={dot.avatar_shape}
+              <BotIdentityAvatar
+                bot={profileIdentity({ ...dot, is_default: !!dot.is_default })}
                 size="md"
-                decorative
               />
               <span className="min-w-0 flex-1 break-words text-sm">
                 {getAgentProfileDisplayName(dot.name)}

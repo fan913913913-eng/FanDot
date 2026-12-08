@@ -391,15 +391,6 @@ export default function PlanFormDialog({
                 onChange={(e) => set('max_mcp_servers', e.target.value)}
               />
             </Field>
-            <Field label="并发容器上限">
-              <Input
-                type="number"
-                value={form.max_concurrent_containers}
-                onChange={(e) =>
-                  set('max_concurrent_containers', e.target.value)
-                }
-              />
-            </Field>
             <Field label="存储上限 (MB)">
               <Input
                 type="number"

@@ -104,7 +104,7 @@ export function Mem0PrivateSection() {
     <div className="space-y-5">
       <div className="rounded-xl border border-violet-200/80 bg-violet-50/45 px-4 py-3 text-sm leading-6 text-foreground/85 dark:border-violet-900/60 dark:bg-violet-950/25">
         Mem0 用于 Dot 私聊的跨会话记忆。Node Durable 和 Coding
-        私聊可按设置召回并写入；只有你逐个开启的 Dot
+        私聊可按设置召回并写入；只有您逐个开启的 Dot
         会读取或发送内容。群聊、消息渠道和云端执行不会使用这里的私人记忆。
       </div>
       <Section

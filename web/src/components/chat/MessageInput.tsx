@@ -6,12 +6,6 @@ import {
   useCallback,
 } from 'react';
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { successTap } from '../../hooks/useHaptic';
 import {
   ArrowUp,
@@ -84,7 +78,7 @@ interface MessageInputProps {
   modelName?: string;
   thinkingEffort?: string;
   thinkingSaving?: boolean;
-  onChangeThinkingEffort?: (effort: 'off' | 'low' | 'medium' | 'high') => void;
+  onChangeThinkingEffort?: (effort: 'off' | 'low') => void;
   onResetSession?: () => void;
   onToggleTerminal?: () => void;
   /** Stop the active run when the composer has no follow-up to send. */
@@ -103,7 +97,7 @@ export function MessageInput({
   groupJid,
   disabled = false,
   modelName,
-  thinkingEffort = 'medium',
+  thinkingEffort = 'off',
   thinkingSaving = false,
   onChangeThinkingEffort,
   onResetSession,
@@ -846,12 +840,7 @@ export function MessageInput({
           </div>
         </div>
       )}
-      {/* lg:pl-[60px] = avatar w-8 (32px) + gap-3 (12px) + visual balance (16px), aligns input left edge with message card content */}
-      <div
-        className={
-          isCompact ? 'mx-auto px-4' : 'max-w-4xl mx-auto px-4 lg:pl-[60px]'
-        }
-      >
+      <div className="w-full mx-auto">
         {/* Upload progress bar */}
         {uploading && uploadProgress && (
           <div
@@ -1214,67 +1203,34 @@ export function MessageInput({
                   <TerminalSquare className="w-4.5 h-4.5" />
                 </button>
               )}
-              {onChangeThinkingEffort && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      disabled={thinkingSaving}
-                      aria-label="选择思考强度"
-                      title="选择思考强度（关 / 低 / 中 / 高）"
-                      className={`ml-1 inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer ${
-                        thinkingEffort !== 'off' && thinkingEffort !== 'inherit'
-                          ? 'border-primary/40 bg-brand-50 font-medium text-primary'
-                          : 'border-border bg-background text-muted-foreground hover:bg-surface-hover hover:text-foreground'
-                      }`}
-                    >
-                      <Brain className="size-3.5 shrink-0" />
-                      <span>
-                        {thinkingEffort === 'off' || thinkingEffort === 'inherit'
-                          ? '思考 · 关'
-                          : thinkingEffort === 'low'
-                            ? '思考 · 低'
-                            : thinkingEffort === 'high' ||
-                                thinkingEffort === 'xhigh' ||
-                                thinkingEffort === 'max'
-                              ? '思考 · 高'
-                              : '思考 · 中'}
-                      </span>
-                      <ChevronDown className="size-3 shrink-0 opacity-70" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    side="top"
-                    align="start"
-                    className="w-36"
+              {onChangeThinkingEffort && (() => {
+                const isThinkingOn =
+                  thinkingEffort !== 'off' && thinkingEffort !== 'inherit';
+                return (
+                  <button
+                    type="button"
+                    disabled={thinkingSaving}
+                    aria-pressed={isThinkingOn}
+                    aria-label={isThinkingOn ? '思考 · 开' : '思考 · 关'}
+                    title={
+                      isThinkingOn
+                        ? '当前已开启思考，点击关闭'
+                        : '当前已关闭思考，点击开启'
+                    }
+                    onClick={() =>
+                      onChangeThinkingEffort(isThinkingOn ? 'off' : 'low')
+                    }
+                    className={`ml-1 inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer ${
+                      isThinkingOn
+                        ? 'border-primary/40 bg-brand-50 font-medium text-primary'
+                        : 'border-border bg-background text-muted-foreground hover:bg-surface-hover hover:text-foreground'
+                    }`}
                   >
-                    {(
-                      [
-                        ['off', '关闭思考'],
-                        ['low', '低 (low)'],
-                        ['medium', '中 (medium)'],
-                        ['high', '高 (high)'],
-                      ] as const
-                    ).map(([value, label]) => {
-                      const selected =
-                        value === 'off'
-                          ? thinkingEffort === 'off' ||
-                            thinkingEffort === 'inherit'
-                          : thinkingEffort === value;
-                      return (
-                        <DropdownMenuItem
-                          key={value}
-                          onSelect={() => onChangeThinkingEffort(value)}
-                          className="flex items-center justify-between text-xs cursor-pointer"
-                        >
-                          <span>{label}</span>
-                          {selected && <Check className="size-3.5 text-primary" />}
-                        </DropdownMenuItem>
-                      );
-                    })}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
+                    <Brain className="size-3.5 shrink-0" />
+                    <span>{isThinkingOn ? '思考 · 开' : '思考 · 关'}</span>
+                  </button>
+                );
+              })()}
               {modelName && (
                 <span
                   className="ml-1.5 hidden min-w-0 max-w-[160px] items-center truncate rounded-full border border-border/80 bg-background/80 px-2.5 py-0.5 text-[11px] text-muted-foreground sm:inline-flex"

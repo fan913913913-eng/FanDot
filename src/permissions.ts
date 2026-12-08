@@ -46,7 +46,7 @@ export const PERMISSION_TEMPLATES: Record<
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, Permission[]> = {
   admin: [...ALL_PERMISSIONS],
-  member: [],
+  member: [...ALL_PERMISSIONS],
 };
 
 export function normalizePermissions(input: unknown): Permission[] {

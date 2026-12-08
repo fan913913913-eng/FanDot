@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import {
+  countWorkspaceMemoryByStatus,
   createWorkspaceMemoryItem,
   forgetWorkspaceMemoryItem,
   getMutableWorkspaceMemoryItem,
@@ -321,6 +322,7 @@ export function listWorkspaceMemory(
     return {
       storeRevision: result.store.revision,
       items,
+      statusCounts: countWorkspaceMemoryByStatus(input.workspaceJid),
       nextCursor:
         hasMore && last
           ? encodeCursor({ updatedAt: last.updatedAt, id: last.id })

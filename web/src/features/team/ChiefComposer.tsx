@@ -64,7 +64,7 @@ export function ChiefComposer({
               : '晚上好'}
         </p>
       </div>
-      <h1>今天需要我帮你处理什么？</h1>
+      <h1>今天需要我帮您处理什么？</h1>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -74,8 +74,8 @@ export function ChiefComposer({
       >
         <textarea
           ref={textarea}
-          aria-label="告诉 Dot 你想做什么"
-          placeholder="告诉 Dot 你的想法…"
+          aria-label="告诉 Dot 您想做什么"
+          placeholder="告诉 Dot 您的想法…"
           value={text}
           maxLength={16000}
           disabled={pending || sending || uncertain || !available}
@@ -99,7 +99,7 @@ export function ChiefComposer({
         />
         <div className="chief-input-footer">
           <span>
-            {available ? 'Dot 会在原来的对话中接手' : '正在连接你的 Dot…'}
+            {available ? 'Dot 会在原来的对话中接手' : '正在连接您的 Dot…'}
           </span>
           <button
             type="submit"

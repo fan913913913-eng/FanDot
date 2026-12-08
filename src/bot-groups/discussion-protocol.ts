@@ -143,6 +143,22 @@ function parseModelJson(text: string): unknown {
   }
 }
 
+/** A speaker sometimes returns only its public contribution and drops control.
+ * That text carries no relay, delegation or tool authority, so it settles as a
+ * plain reply instead of failing the whole discussion. */
+function withInferredSpeakerControl(value: unknown, role: Role) {
+  if (role !== 'speaker' || typeof value !== 'object' || value === null)
+    return value;
+  const envelope = value as Record<string, unknown>;
+  if (
+    envelope.control !== undefined ||
+    typeof envelope.public_message !== 'string' ||
+    !envelope.public_message.trim()
+  )
+    return value;
+  return { ...envelope, control: { action: 'reply' } };
+}
+
 /** Normalize a strictly versioned wire envelope only after validating its role.
  * No prose heuristics, automatic downgrade or model-supplied authority. */
 export function parseDiscussionDecision(
@@ -159,6 +175,7 @@ export function parseDiscussionDecision(
       throw new Error();
     let value = parseModelJson(clean);
     if (version === 2) {
+      value = withInferredSpeakerControl(value, role);
       const { control, public_message } = EnvelopeSchema.parse(value);
       switch (control.action) {
         case 'reply':

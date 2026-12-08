@@ -1464,34 +1464,48 @@ export function canonicalHandoffMentions(
       "SELECT p.id,p.name,p.is_default FROM bot_group_members m JOIN bot_groups g ON g.id=m.group_id JOIN agent_profiles p ON p.id=m.subject_id AND p.owner_user_id=g.owner_user_id AND p.status='active' WHERE m.group_id=? AND m.kind='bot' AND m.state='active'",
     )
     .all(groupId) as { id: string; name: string; is_default: number }[];
-  let rest = content.trimStart();
+  const matchBotByToken = (token: string) => {
+    const needle = token.toLowerCase();
+    return candidates.filter((profile) => {
+      const names = profile.is_default
+        ? [
+            '米饭',
+            'chief',
+            'miniclaw',
+            'opendot',
+            profile.name.trim().toLowerCase(),
+          ]
+        : [profile.name.trim().toLowerCase()];
+      return names.includes(needle);
+    });
+  };
+
+  // Scan all @mentions anywhere in the message (skipping email-like tokens
+  // preceded by ASCII letters/digits/dots/underscores/hyphens).
   const parsed: string[] = [];
-  for (;;) {
-    const match = /^@([\p{L}\p{N}_-]+)(?=$|[\s,，、:：])/u.exec(rest);
-    if (!match) break;
-    const matches = candidates.filter(
-      (profile) =>
-        (profile.is_default ? 'Chief' : profile.name).toLowerCase() ===
-        match[1].toLowerCase(),
-    );
-    if (matches.length !== 1)
+  const mentionPattern = /@([\p{L}\p{N}_-]+)/gu;
+  let leadingChecked = false;
+  for (const m of content.matchAll(mentionPattern)) {
+    const idx = m.index ?? 0;
+    const prevChar = idx > 0 ? content[idx - 1] : '';
+    if (prevChar && /[a-zA-Z0-9._-]/.test(prevChar)) continue;
+    const matches = matchBotByToken(m[1]);
+    const isLeading = idx === content.length - content.trimStart().length;
+    if (matches.length === 1) {
+      parsed.push(matches[0].id);
+    } else if (isLeading && !leadingChecked && explicit.length === 0) {
       throw new BotGroupError('BOT_HANDOFF_MENTION_UNKNOWN_OR_AMBIGUOUS', 400);
-    parsed.push(matches[0].id);
-    rest = rest.slice(match[0].length).replace(/^[\s,，、:：]+/u, '');
-    if (!rest.startsWith('@')) break;
+    }
+    if (isLeading) leadingChecked = true;
   }
-  const unique = [...new Set(parsed)].sort(),
-    selected = [...new Set(explicit)].sort();
-  if (
-    unique.length &&
-    selected.length &&
-    JSON.stringify(unique) !== JSON.stringify(selected)
-  )
-    throw new BotGroupError('BOT_HANDOFF_MENTION_CONFLICT', 400);
-  const result = selected.length ? selected : unique;
-  if (result.length > maxTargets)
+
+  const merged: string[] = [];
+  for (const id of [...parsed, ...explicit]) {
+    if (!merged.includes(id)) merged.push(id);
+  }
+  if (merged.length > maxTargets)
     throw new BotGroupError('BOT_HANDOFF_FANOUT_LIMIT', 400);
-  return result;
+  return merged;
 }
 
 /** Restrictive repair only. Actual Runtime.blocked is required; current caller

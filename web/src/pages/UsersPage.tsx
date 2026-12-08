@@ -6,8 +6,9 @@ import { useAuthStore } from '../stores/auth';
 import { UserListTab } from '../components/users/UserListTab';
 import { InviteCodesTab } from '../components/users/InviteCodesTab';
 import { AuditLogTab } from '../components/users/AuditLogTab';
+import { SuggestionsAdminSection } from '../components/settings/SuggestionsAdminSection';
 
-type Tab = 'users' | 'invites' | 'audit';
+type Tab = 'users' | 'invites' | 'audit' | 'suggestions';
 
 export function UsersPage() {
   const [tab, setTab] = useState<Tab>('users');
@@ -22,14 +23,17 @@ export function UsersPage() {
   const canViewAudit =
     currentUser?.role === 'admin' || !!currentUser?.permissions.includes('view_audit_log');
 
+  const isAdmin = currentUser?.role === 'admin';
+
   const tabs = useMemo(() => {
     const list: Array<{ key: Tab; label: string; visible: boolean }> = [
       { key: 'users', label: '用户列表', visible: canManageUsers },
       { key: 'invites', label: '邀请码', visible: canManageInvites },
       { key: 'audit', label: '审计日志', visible: canViewAudit },
+      { key: 'suggestions', label: '用户建议', visible: isAdmin },
     ];
     return list.filter((item) => item.visible);
-  }, [canManageInvites, canManageUsers, canViewAudit]);
+  }, [canManageInvites, canManageUsers, canViewAudit, isAdmin]);
 
   useEffect(() => {
     if (tabs.length === 0) return;
@@ -84,6 +88,7 @@ export function UsersPage() {
           <InviteCodesTab currentUser={currentUser} setNotice={setNotice} setError={setError} />
         )}
         {tab === 'audit' && canViewAudit && <AuditLogTab setError={setError} />}
+        {tab === 'suggestions' && isAdmin && <SuggestionsAdminSection />}
       </div>
     </div>
   );

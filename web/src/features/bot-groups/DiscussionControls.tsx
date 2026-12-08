@@ -186,38 +186,6 @@ export function DiscussionSettingsForm({
               : '请选择两位 Dot，并包含先响应的 Dot。'}
           </p>
         )}
-        <label className="flex items-center justify-between gap-2 text-sm">
-          最多发言次数
-          <select
-            className={field}
-            aria-label="最多发言次数"
-            value={maxTurns}
-            disabled={!verified}
-            onChange={(e) => setMaxTurns(Number(e.target.value))}
-          >
-            {[3, 6, 9, 12].map((n) => (
-              <option key={n} value={n}>
-                {n} 次
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center justify-between gap-2 text-sm">
-          每个 Dot 最多发言
-          <select
-            className={field}
-            aria-label="每个 Dot 最多发言"
-            value={maxTurnsPerDot}
-            disabled={!verified}
-            onChange={(e) => setMaxTurnsPerDot(Number(e.target.value))}
-          >
-            {[1, 2, 3].map((n) => (
-              <option key={n} value={n}>
-                {n} 次
-              </option>
-            ))}
-          </select>
-        </label>
         <p className="text-xs text-muted-foreground">
           使用各 Dot
           已配置的模型，开启即可讨论。文件和工具等额外能力可按需在高级设置中添加。

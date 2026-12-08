@@ -355,12 +355,14 @@ export function GoalsPage() {
         ? ['pending', 'running'].includes(item.status)
         : workFilter === 'completed'
           ? item.status === 'completed'
-          : [
-              'waiting_for_input',
-              'waiting_for_approval',
-              'waiting_for_device',
-              'failed',
-            ].includes(item.status)),
+          : workFilter === 'cancelled'
+            ? item.status === 'cancelled'
+            : [
+                'waiting_for_input',
+                'waiting_for_approval',
+                'waiting_for_device',
+                'failed',
+              ].includes(item.status)),
   );
   const teamMembers =
     goal?.team &&
@@ -469,7 +471,7 @@ export function GoalsPage() {
         </div>
         <PageHeader
           title="我的工作"
-          subtitle="持续推进的目标、需要你处理的事项与成果"
+          subtitle="持续推进的目标、需要您处理的事项与成果"
           actions={
             <>
               <Button
@@ -520,6 +522,7 @@ export function GoalsPage() {
             ['running', '进行中'],
             ['attention', '需要你处理'],
             ['completed', '已完成'],
+            ['cancelled', '已取消'],
           ].map(([id, label]) => (
             <button
               key={id}
@@ -543,6 +546,8 @@ export function GoalsPage() {
             ownerId={userId}
             onActivity={ignoreActivity}
             attentionOnly={workFilter === 'attention'}
+            showTeamGoalAction={false}
+            showGroups={false}
           />
         )}
         {error && !showCreate && (desktop || !detailOpen) && (
@@ -632,7 +637,7 @@ export function GoalsPage() {
                               templateDraft?.objective ??
                               '',
                           )}
-                          placeholder="描述你希望持续推进的目标与最终预期产出…"
+                          placeholder="描述您希望持续推进的目标与最终预期产出…"
                           required
                           maxLength={16000}
                           className={`${fieldClass} min-h-28 resize-y leading-relaxed`}
@@ -793,6 +798,7 @@ export function GoalsPage() {
                     </Button>
                     <Button
                       type="submit"
+                      data-guide-anchor="goals-create-submit"
                       disabled={
                         busy ||
                         (!retryCreate &&
@@ -906,7 +912,7 @@ export function GoalsPage() {
                           把需要持续推进的工作交给 Dot
                         </p>
                         <p className="text-sm leading-6 text-muted-foreground">
-                          设定目标、完成条件与执行预算后，任务会在后台按步推进，关键产出经你审批核验后再交付。
+                          设定目标、完成条件与执行预算后，任务会在后台按步推进，关键产出经您审批核验后再交付。
                         </p>
                       </div>
                       <div

@@ -1,4 +1,4 @@
-import { appIconUrl } from '../../utils/brand';
+import { mifanAvatarUrl } from '../../utils/brand';
 import { useEffect, useRef, useState } from 'react';
 import { Bot, Loader2, RotateCcw, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -124,7 +124,7 @@ export function MainAgentIdentitySection() {
 
       <div className="flex items-center gap-4">
         <EmojiAvatar
-          imageUrl={avatarUrl || (mode === 'brand' ? appIconUrl : undefined)}
+          imageUrl={avatarUrl || (mode === 'brand' ? mifanAvatarUrl : undefined)}
           emoji={mode === 'emoji' ? emoji : undefined}
           color={mode === 'emoji' ? color : undefined}
           fallbackChar="H"

@@ -429,9 +429,7 @@ export function TaskDetail({ task }: TaskDetailProps) {
             </div>
             <div>
               <span className="text-muted-foreground">执行环境：</span>
-              {task.permissions.execution_scope === 'workspace_host'
-                ? '宿主机'
-                : 'Docker 容器'}
+              宿主机
             </div>
             <div>
               <span className="text-muted-foreground">上下文：</span>
@@ -621,9 +619,6 @@ export function TaskDetail({ task }: TaskDetailProps) {
                 className="w-full text-sm text-foreground bg-card px-2 py-1 rounded border border-border focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 <option value="host">宿主机</option>
-                {task.execution_type !== 'script' && !adminHostOnlyMode && (
-                  <option value="container">Docker 容器</option>
-                )}
               </select>
               <p className="mt-1 text-xs text-muted-foreground">
                 {adminHostOnlyMode
@@ -635,17 +630,10 @@ export function TaskDetail({ task }: TaskDetailProps) {
             </>
           ) : (
             <>
-              <div className="text-sm text-foreground">
-                {(editing ? editForm.execution_mode : task.execution_mode) ===
-                'host'
-                  ? '宿主机'
-                  : 'Docker 容器'}
-              </div>
+              <div className="text-sm text-foreground">宿主机</div>
               {editing && !isAdmin && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {editForm.execution_mode === 'host'
-                    ? '这是旧版宿主机任务；成员只能查看，执行模式仅管理员可修改。'
-                    : '成员任务固定使用 Docker 容器；宿主机模式仅管理员可用。'}
+                  成员只能查看，执行模式仅管理员可修改。
                 </p>
               )}
             </>

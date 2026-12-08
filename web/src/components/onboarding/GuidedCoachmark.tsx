@@ -187,6 +187,16 @@ export function GuidedCoachmark() {
   const [visitedGoalSessionThisStep, setVisitedGoalSessionThisStep] =
     useState(false);
   const [prefilledStepKey, setPrefilledStepKey] = useState<string | null>(null);
+  const [memoryConflictState, setMemoryConflictState] = useState<{
+    count: number;
+    tabActive: boolean;
+  }>({ count: 0, tabActive: false });
+  const [mutualReplyEnabled, setMutualReplyEnabled] = useState(false);
+  const [quickDotState, setQuickDotState] = useState({
+    open: false,
+    preset: false,
+    avatar: false,
+  });
 
   const mission = activeMissionId ? GUIDED_MISSIONS[activeMissionId] : null;
   const step = mission ? mission.steps[stepIndex] : null;
@@ -368,7 +378,7 @@ export function GuidedCoachmark() {
       activeMissionId === 'team-collab' &&
       step?.id === 'recruit-dots' &&
       specialistDots.length >= 2 &&
-      matchedSelector !== '[data-guide-anchor="quick-dot-presets"]'
+      !quickDotState.open
     ) {
       setStepIndex(1);
     }
@@ -376,7 +386,7 @@ export function GuidedCoachmark() {
     activeMissionId,
     step?.id,
     specialistDots.length,
-    matchedSelector,
+    quickDotState.open,
     setStepIndex,
   ]);
 
@@ -407,6 +417,8 @@ export function GuidedCoachmark() {
     return {
       mentionReview: `我想给项目加一个“离线草稿与自动同步”功能。${firstMention} 先帮我列 2 个主流实现方案和各自优缺点；${secondMention} 帮我挑出最容易踩坑的 3 个边界问题。`,
       addConstraint: `现在约束变了：只有 3 天开发时间，且不能引入重型外部同步服务。@${defaultDotName} 结合刚才大家指出的风险，帮我收敛出一版最小可行落地方案。`,
+      mutualReply:
+        '不用我逐个点名，大家直接按轮互相讨论一下：如果我们要把刚才的离线草稿功能先上灰度版，最该先砍掉哪一半需求、怎么验证留存？请直接互相补充和反驳。',
     };
   }, [specialistDots, defaultDotName]);
 
@@ -446,6 +458,7 @@ export function GuidedCoachmark() {
             return isChatPage || isBotGroupsIndex || isGroupThread;
           case 'mention-review':
           case 'add-constraint':
+          case 'mutual-reply-discuss':
             return isBotGroupsIndex || isGroupThread;
           default:
             return false;
@@ -501,7 +514,7 @@ export function GuidedCoachmark() {
               title: '点击右下角发送按钮（↑）发出消息',
               body:
                 step.id === 'delegate-send'
-                  ? '示例已填入！点击高亮的圆形发送按钮（↑）或按 Enter 发出，完成后会带你去右上角「展开上下文面板 → 项目文件」查看 interview-followup.md。'
+                  ? '示例已填入！点击高亮的圆形发送按钮（↑）或按 Enter 发出，完成后会带您去右上角「展开上下文面板 → 项目文件」查看 interview-followup.md。'
                   : '示例已填入输入框！直接点击高亮的圆形发送按钮（↑）或按 Enter 发出，等待大模型真实处理并回复。',
             };
           }
@@ -514,14 +527,47 @@ export function GuidedCoachmark() {
 
         case 'inspect-memory-v1':
           if (isMemoryPage) {
+            if (memoryConflictState.count > 0) {
+              if (!memoryConflictState.tabActive) {
+                return {
+                  selectors: [
+                    '[data-guide-anchor="memory-tab-conflicted"]',
+                    '[data-guide-anchor="memory-content"]',
+                  ],
+                  placement: 'bottom',
+                  title: `检测到 ${memoryConflictState.count} 条语义冲突待处理！`,
+                  body: '记忆库中已有同类规则，系统自动把新写入的矛盾条目拦截到了「冲突待处理」（未覆盖原有生效规则）。点高亮的「冲突待处理」标签查看并裁决。',
+                };
+              }
+              return {
+                selectors: [
+                  '[data-guide-anchor="memory-conflict-resolver"]',
+                  '[data-guide-anchor="memory-tab-conflicted"]',
+                  '[data-guide-anchor="sidebar-return-chat"]',
+                ],
+                placement: 'top',
+                title: '查看冲突记忆并一键裁决',
+                body: '点左侧冲突条目，在右侧可一键选择「采纳此条」「保留并存」或「舍弃此条」。处理完后点左侧会话（或下方按钮）回到对话继续体验。',
+              };
+            }
             return {
               selectors: [
-                '[data-guide-anchor="sidebar-return-chat"]',
+                '[data-guide-anchor="memory-write-record"]',
+                '[data-guide-anchor="memory-list"]',
                 '[data-guide-anchor="memory-content"]',
               ],
-              placement: 'right',
-              title: '已看到刚写入的真实记忆 (v1)',
-              body: '右侧列表就是刚才沉淀的真实记忆与版本记录。核验完后，点左侧高亮会话回到对话，继续测试冲突决策。',
+              placement:
+                matchedSelector === '[data-guide-anchor="memory-write-record"]'
+                  ? 'left'
+                  : 'right',
+              title:
+                matchedSelector === '[data-guide-anchor="memory-write-record"]'
+                  ? '看「来源」与「最近修订」：这就是写入记忆的记录'
+                  : '先点开刚写入的这条记忆，看它是怎么写进来的',
+              body:
+                matchedSelector === '[data-guide-anchor="memory-write-record"]'
+                  ? '这里记下了这条记忆由哪次对话写入、何时观察到、最近修订版本。看完后点左侧高亮会话回到对话，继续测试冲突决策。'
+                  : '点高亮列表里刚生成的记忆条目，右侧会显示它的来源、观察时间与修订记录，也就是刚才「写入记忆」这一步留下的痕迹。',
             };
           }
           return {
@@ -543,14 +589,37 @@ export function GuidedCoachmark() {
 
         case 'inspect-memory-scope':
           if (isMemoryPage) {
+            if (memoryConflictState.count > 0) {
+              if (!memoryConflictState.tabActive) {
+                return {
+                  selectors: [
+                    '[data-guide-anchor="memory-tab-conflicted"]',
+                    '[data-guide-anchor="memory-content"]',
+                  ],
+                  placement: 'bottom',
+                  title: `冲突已拦截！发现 ${memoryConflictState.count} 条待处理冲突`,
+                  body: '矛盾规则没有直接写入「生效中」（保护了您的原规则），而是自动归入高亮的「冲突待处理」标签。点这里进去一键裁决！',
+                };
+              }
+              return {
+                selectors: [
+                  '[data-guide-anchor="memory-conflict-resolver"]',
+                  '[data-guide-anchor="memory-tab-conflicted"]',
+                  '[data-guide-anchor="sidebar-return-chat"]',
+                ],
+                placement: 'top',
+                title: '在右侧一键裁决这条语义冲突',
+                body: '选中左侧冲突条目后，可在右侧一键选择「采纳此条（取代旧记忆）」「保留两条并存」或「舍弃此条」。裁决完点下方按钮回到对话继续！',
+              };
+            }
             return {
               selectors: [
                 '[data-guide-anchor="sidebar-return-chat"]',
                 '[data-guide-anchor="memory-content"]',
               ],
               placement: 'right',
-              title: '对比长期记忆是否保持干净',
-              body: '如果刚才选了“仅本次例外”，原 v1 规则应保持未变；若你要求修改偏好，这里会看到升级后的版本。看完点左侧会话回对话。',
+              title: '核对完成：生效记忆保持干净',
+              body: '刚才选“仅本次例外”时不会新增记忆（或您刚完成了冲突裁决），原长期规则保持干净无污染。点左侧会话（或下方按钮）回到对话继续。',
             };
           }
           return {
@@ -562,12 +631,12 @@ export function GuidedCoachmark() {
             placement: 'right',
             title:
               matchedSelector === '[data-guide-anchor="nav-memory"]'
-                ? '点「记忆」核对版本变化'
-                : '再去「记忆」页核对规则是否变化',
+                ? '点「记忆」核对变更与冲突拦截'
+                : '再去「记忆」页核对规则与冲突',
             body:
               matchedSelector === '[data-guide-anchor="nav-memory"]'
-                ? '点这里查看长期规则是否被“仅本次例外”保护，或是否升级了版本号。'
-                : '回复已完成！再点左侧「高级功能 → 记忆」亲自核对一次记忆变化。',
+                ? '点这里验证：临时例外不会新增记忆；若触发语义冲突，矛盾规则不会直接加进「生效中」，而是暂存在「冲突待处理」标签页。'
+                : '回复已完成！再点左侧「高级功能 → 记忆」核对原规则是否干净，以及冲突条目是否已被拦截到「冲突待处理」。',
           };
 
         case 'inspect-files':
@@ -605,9 +674,9 @@ export function GuidedCoachmark() {
               placement: 'bottom',
               title: reloadVerified
                 ? 'F5 刷新持久恢复验证通过！'
-                : '找到你的跟进任务，再按 F5 刷新验真',
+                : '找到您的跟进任务，再按 F5 刷新验真',
               body: reloadVerified
-                ? '刷新后你的对话、记忆条目与定时跟进任务全部无损保留，单 Dot 核心体验闭环完成！'
+                ? '刷新后您的对话、记忆条目与定时跟进任务全部无损保留，单 Dot 核心体验闭环完成！'
                 : '刚才创建的跟进任务已持久化在这里（还可点「立即执行」试试主动运行）。现在按一次 F5 刷新网页验证状态不丢！',
             };
           }
@@ -619,7 +688,7 @@ export function GuidedCoachmark() {
               ],
               placement: 'bottom',
               title: '点「计划与例行」看刚创建的跟进任务',
-              body: '这里展示你的长期目标；点高亮的「计划与例行」切换到定时任务页，即可看到刚建好的跟进任务并做刷新验真。',
+              body: '这里展示您的长期目标；点高亮的「计划与例行」切换到定时任务页，即可看到刚建好的跟进任务并做刷新验真。',
             };
           }
           return {
@@ -637,21 +706,41 @@ export function GuidedCoachmark() {
     if (activeMissionId === 'team-collab') {
       switch (step.id) {
         case 'recruit-dots':
+          if (quickDotState.open) {
+            if (!quickDotState.preset) {
+              return {
+                selectors: ['[data-guide-anchor="quick-dot-presets"]'],
+                placement: 'right',
+                title: '第 1 步：点选一个角色模板',
+                body: '点高亮的「研究员」或「挑刺审稿人」，身份、风格、工作流与工具规范会自动配齐。',
+              };
+            }
+            if (!quickDotState.avatar) {
+              return {
+                selectors: ['[data-guide-anchor="quick-dot-avatar-picker"]'],
+                placement: 'top',
+                title: '第 2 步：选一个头像',
+                body: '点高亮的任意一张头像（或点上方「上传头像」用自己的图片），这个 Dot 就会用它作为头像。',
+              };
+            }
+            return {
+              selectors: [
+                '[data-guide-anchor="quick-dot-create-button"]',
+                '[data-guide-anchor="quick-dot-presets"]',
+              ],
+              placement: 'top',
+              title: '第 3 步：点击「创建并开始对话」',
+              body: '模板和头像都选好了！点击高亮的「创建并开始对话」完成创建，创建后会自动进入与它的对话。',
+            };
+          }
           return {
             selectors: [
-              '[data-guide-anchor="quick-dot-presets"]',
               '[data-guide-anchor="sidebar-new-dot"]',
               '[data-guide-anchor="sidebar-expand"]',
             ],
             placement: 'right',
-            title:
-              matchedSelector === '[data-guide-anchor="quick-dot-presets"]'
-                ? '点选已配齐的角色模板，直接创建'
-                : `点「+」招募专职 Dot（${Math.min(specialistDots.length, 2)}/2）`,
-            body:
-              matchedSelector === '[data-guide-anchor="quick-dot-presets"]'
-                ? '每个预设都已完整初始化身份、风格、工作流与工具规范。点选「研究员」或「挑刺审稿人」，再点底部「创建并开始对话」。'
-                : '点左侧高亮的「+」（或下方快捷按钮），直接选用已初始化完整的「研究员」和「挑刺审稿人」创建 2 个专职 Dot。',
+            title: `点「+」招募专职 Dot（${Math.min(specialistDots.length, 2)}/2）`,
+            body: '点左侧高亮的「+」（或下方快捷按钮），直接选用已初始化完整的「研究员」和「挑刺审稿人」创建 2 个专职 Dot。',
           };
 
         case 'create-group':
@@ -664,16 +753,17 @@ export function GuidedCoachmark() {
             placement: 'right',
             title:
               matchedSelector === '[data-guide-anchor="create-group-form"]'
-                ? '填写群名并勾选你的 Dot 成员'
+                ? '群名已默认填好，勾选 Dot 成员后创建'
                 : '点「团队群聊」旁的「+」新建群聊',
             body:
               matchedSelector === '[data-guide-anchor="create-group-form"]'
-                ? '起个群名（如“方案评审室”），勾选米饭和刚建好的 2 个专职 Dot 后提交，进入群聊即自动开始下一步。'
+                ? '群名已自动填好（可直接改成“方案评审室”这类名字），确认勾选米饭和刚建好的 2 个专职 Dot 后点底部「创建群聊」，进入群聊即自动开始下一步。'
                 : '专职 Dot 已就绪！点左侧「团队群聊」旁的高亮「+」把它们拉进同一个协作群。',
           };
 
         case 'mention-review':
-        case 'add-constraint': {
+        case 'add-constraint':
+        case 'mutual-reply-discuss': {
           const isGroupPrefilledNow =
             prefilledStepKey === `${activeMissionId}:${step.id}`;
           if (!isGroupThread) {
@@ -684,15 +774,26 @@ export function GuidedCoachmark() {
               ],
               placement: 'right',
               title: step.title,
-              body: '请先点左侧「团队群聊」列表进入你刚创建的群聊，再发消息体验多 Dot 分工。',
+              body: '请先点左侧「团队群聊」列表进入您刚创建的群聊，再继续体验多 Dot 协同。',
             };
           }
-          if (step.id === 'add-constraint' && lastStepActionDone) {
+          if (step.id === 'mutual-reply-discuss' && lastStepActionDone) {
             return {
               selectors: ['[data-guide-anchor="group-composer"]'],
               placement: 'top',
-              title: '已发出收敛指令，等待定稿！',
-              body: '消息已发出，多 Dot 协同体验已完成！等主协调给出收敛定稿后，点下方「完成体验」即可回到新会话页面。',
+              title: '已发起自动接力讨论，等待各位 Dot 互评！',
+              body: '现在无需逐个 @，观察群内 Dot 依次接力补充与反驳；点击下方「完成体验」即可收起引导并留在当前群聊继续查看。',
+            };
+          }
+          if (step.id === 'mutual-reply-discuss' && !mutualReplyEnabled) {
+            return {
+              selectors: [
+                '[data-guide-anchor="group-mutual-reply-enable"]',
+                '[data-guide-anchor="group-mutual-reply-bar"]',
+              ],
+              placement: 'top',
+              title: '先点击开启「允许 Dot 相互回应」',
+              body: '点击高亮的「开启 · 允许 Dot 相互回应」按钮，打开后群内 Dot 会自动按轮接力讨论与反驳；开启后这里会自动带您发一个开放问题。',
             };
           }
           if (isGroupPrefilledNow) {
@@ -703,14 +804,23 @@ export function GuidedCoachmark() {
               ],
               placement: 'top',
               title: '点击右下角发送按钮（↑）发送到群聊',
-              body: '示例已填入群聊输入框！直接点击高亮的发送按钮（↑）或按 Enter 发出，发送后会自动进入下一步。',
+              body:
+                step.id === 'mutual-reply-discuss'
+                  ? '开放问题已填入！直接点击高亮的发送按钮（↑）或按 Enter 发出，不用 @ 任何人，看 3 位 Dot 自主按轮互相回应。'
+                  : '示例已填入群聊输入框！直接点击高亮的发送按钮（↑）或按 Enter 发出，发送后会自动进入下一步。',
             };
           }
           return {
             selectors: ['[data-guide-anchor="group-composer"]'],
             placement: 'top',
-            title: step.title,
-            body: step.instruction,
+            title:
+              step.id === 'mutual-reply-discuss'
+                ? '已开启相互回应！现在提一个开放问题'
+                : step.title,
+            body:
+              step.id === 'mutual-reply-discuss'
+                ? '点下方「填入示例」（或直接输入您的开放问题，无需 @ 任何人），发送后观察各位 Dot 自主按轮互评与补充。'
+                : step.instruction,
           };
         }
       }
@@ -741,6 +851,17 @@ export function GuidedCoachmark() {
               body: '先点左侧「我的工作」或下方按钮进入目标工作台，再创建 7 天长期委托。',
             };
           }
+          if (prefilledStepKey === `${activeMissionId}:${step.id}`) {
+            return {
+              selectors: [
+                '[data-guide-anchor="goals-create-submit"]',
+                '[data-guide-anchor="goals-create-form"]',
+              ],
+              placement: 'top',
+              title: '示例已填好！点击底部「创建委托」',
+              body: '7 天目标、每日完成条件与 7 轮预算都已填好（可按您的真实主题修改）。点击高亮的「创建委托」提交，系统会自动启动 Day 1。',
+            };
+          }
           return {
             selectors: [
               '[data-guide-anchor="goals-create-form"]',
@@ -753,7 +874,7 @@ export function GuidedCoachmark() {
                 : step.title,
             body:
               matchedSelector === '[data-guide-anchor="goals-create-form"]'
-                ? '目标、每日限定完成条件与 7 轮预算都可按你的真实主题自由修改；确认后点底部「创建委托」，系统会自动启动 Day 1。'
+                ? '目标、每日限定完成条件与 7 轮预算都可按您的真实主题自由修改；确认后点底部「创建委托」，系统会自动启动 Day 1。'
                 : step.instruction,
           };
 
@@ -785,7 +906,7 @@ export function GuidedCoachmark() {
             placement: 'bottom',
             title:
               guidedGoalStatus === 'waiting_for_approval'
-                ? 'Day 1 成果等你审批！请先点「查看工作与审批」'
+                ? 'Day 1 成果等您审批！请先点「查看工作与审批」'
                 : 'Day 1 已自动启动！进专属会话审批成果',
             body:
               guidedGoalStatus === 'waiting_for_approval'
@@ -805,14 +926,14 @@ export function GuidedCoachmark() {
                 ],
                 placement: 'top',
                 title: '点击右下角发送按钮（↑）发送 Day 1 反馈',
-                body: '卡点反馈已填入输入框！直接点击高亮的圆形发送按钮（↑）或按 Enter 发出，米饭会记录你的卡点并准备重排 Day 2，之后点「回我的工作」推进 Day 2。',
+                body: '卡点反馈已填入输入框！直接点击高亮的圆形发送按钮（↑）或按 Enter 发出，米饭会记录您的卡点并准备重排 Day 2，之后点「回我的工作」推进 Day 2。',
               };
             }
             return {
               selectors: ['[data-guide-anchor="chat-composer"]'],
               placement: 'top',
               title: '发送 Day 1 真实卡点，给 Day 2 接力',
-              body: 'Day 1 成果已批准留档！点下方「填入 Day 1 反馈示例」（或输入你的真实卡点），再点右下角发送按钮（↑）发出；发完后点「回我的工作」推进 Day 2。',
+              body: 'Day 1 成果已批准留档！点下方「填入 Day 1 反馈示例」（或输入您的真实卡点），再点右下角发送按钮（↑）发出；发完后点「回我的工作」推进 Day 2。',
             };
           }
           return {
@@ -822,7 +943,7 @@ export function GuidedCoachmark() {
             ],
             placement: 'bottom',
             title: '去专属会话留下 Day 1 卡点反馈（或直接推进 Day 2）',
-            body: '你可以点「查看工作与审批」进去发一条 Day 1 卡点给 Day 2，也可以直接点「下一步」推进 Day 2。',
+            body: '您可以点「查看工作与审批」进去发一条 Day 1 卡点给 Day 2，也可以直接点「下一步」推进 Day 2。',
           };
         }
 
@@ -855,7 +976,7 @@ export function GuidedCoachmark() {
               body:
                 guidedGoalStatus === 'waiting_for_approval'
                   ? '检测到 Day 1 成果还未审批，请先点「查看工作与审批」完成批准，回来就能直接点「继续下一轮」推进 Day 2。'
-                  : 'Day 1 尚未执行完，你可以点「查看工作与审批」实时查看进展，完成后即可推进 Day 2。',
+                  : 'Day 1 尚未执行完，您可以点「查看工作与审批」实时查看进展，完成后即可推进 Day 2。',
             };
           }
           return {
@@ -871,7 +992,7 @@ export function GuidedCoachmark() {
                 : step.title,
             body:
               matchedSelector === '[data-guide-anchor="goals-resume-button"]'
-                ? 'Day 1 已审批留档！直接点高亮的「继续下一轮」就会在同一专属会话里发起 Day 2，自动接住 Day 1 成果与你的卡点反馈。'
+                ? 'Day 1 已审批留档！直接点高亮的「继续下一轮」就会在同一专属会话里发起 Day 2，自动接住 Day 1 成果与您的卡点反馈。'
                 : step.instruction,
           };
 
@@ -935,9 +1056,65 @@ export function GuidedCoachmark() {
     guidedGoalStatus,
     guidedGoalHasActiveRun,
     lastStepActionDone,
+    memoryConflictState.count,
+    memoryConflictState.tabActive,
+    mutualReplyEnabled,
+    quickDotState.open,
+    quickDotState.preset,
+    quickDotState.avatar,
   ]);
 
   const recalc = useCallback(() => {
+    const conflictTab = document.querySelector<HTMLElement>(
+      '[data-guide-anchor="memory-tab-conflicted"]',
+    );
+    const nextConflictCount = conflictTab
+      ? Number(conflictTab.getAttribute('data-conflict-count') || '0') || 0
+      : 0;
+    const nextConflictTabActive =
+      conflictTab?.getAttribute('data-tab-active') === 'true';
+    setMemoryConflictState((prev) =>
+      prev.count === nextConflictCount &&
+      prev.tabActive === nextConflictTabActive
+        ? prev
+        : { count: nextConflictCount, tabActive: nextConflictTabActive },
+    );
+
+    const mutualBar = document.querySelector<HTMLElement>(
+      '[data-guide-anchor="group-mutual-reply-bar"]',
+    );
+    const nextMutualEnabled =
+      mutualBar?.getAttribute('data-mutual-reply-enabled') === 'true';
+    setMutualReplyEnabled((prev) =>
+      prev === nextMutualEnabled ? prev : nextMutualEnabled,
+    );
+
+    const quickDotPresets = document.querySelector<HTMLElement>(
+      '[data-guide-anchor="quick-dot-presets"]',
+    );
+    const nextQuickDotOpen =
+      (quickDotPresets?.getBoundingClientRect().width ?? 0) > 0;
+    const nextQuickDotPreset = Boolean(
+      quickDotPresets?.querySelector('button[aria-pressed="true"]'),
+    );
+    const nextQuickDotAvatar =
+      document
+        .querySelector<HTMLElement>(
+          '[data-guide-anchor="quick-dot-avatar-picker"]',
+        )
+        ?.getAttribute('data-avatar-selected') === 'true';
+    setQuickDotState((prev) =>
+      prev.open === nextQuickDotOpen &&
+      prev.preset === nextQuickDotPreset &&
+      prev.avatar === nextQuickDotAvatar
+        ? prev
+        : {
+            open: nextQuickDotOpen,
+            preset: nextQuickDotPreset,
+            avatar: nextQuickDotAvatar,
+          },
+    );
+
     const hasModal = Boolean(
       document.querySelector(
         '[data-slot="alert-dialog-content"], [role="alertdialog"]',
@@ -1019,6 +1196,12 @@ export function GuidedCoachmark() {
         'hidden',
         'data-state',
         'aria-expanded',
+        'aria-pressed',
+        'disabled',
+        'data-avatar-selected',
+        'data-conflict-count',
+        'data-has-conflicts',
+        'data-tab-active',
       ],
     });
     const resizeObserver =
@@ -1084,7 +1267,9 @@ export function GuidedCoachmark() {
         ? dynamicTeamPrompts.mentionReview
         : step.id === 'add-constraint'
           ? dynamicTeamPrompts.addConstraint
-          : undefined
+          : step.id === 'mutual-reply-discuss'
+            ? dynamicTeamPrompts.mutualReply
+            : undefined
       : step.samplePrompt;
 
   const handlePrefillChat = (text: string) => {
@@ -1114,6 +1299,9 @@ export function GuidedCoachmark() {
 
   const handlePrefillGoalSample = () => {
     queueGoalPrefill(LONG_TERM_GOAL_SAMPLE_DRAFT);
+    if (activeMissionId && step) {
+      setPrefilledStepKey(`${activeMissionId}:${step.id}`);
+    }
     if (!isGoalsPage) {
       navigate('/goals');
     }
@@ -1329,7 +1517,7 @@ export function GuidedCoachmark() {
 
           {activeMissionId === 'team-collab' &&
             step.id === 'recruit-dots' &&
-            matchedSelector !== '[data-guide-anchor="quick-dot-presets"]' && (
+            !quickDotState.open && (
               <>
                 <button
                   type="button"
@@ -1373,7 +1561,8 @@ export function GuidedCoachmark() {
           {activeMissionId === 'team-collab' &&
             step.composerTarget === 'group' &&
             sampleText &&
-            isGroupThread && (
+            isGroupThread &&
+            (step.id !== 'mutual-reply-discuss' || mutualReplyEnabled) && (
               <button
                 type="button"
                 onClick={() => handlePrefillGroup(sampleText)}
@@ -1495,8 +1684,11 @@ export function GuidedCoachmark() {
               type="button"
               onClick={() => {
                 if (isLastStep) {
+                  const stayInCurrentPage = activeMissionId === 'team-collab';
                   finishMission();
-                  navigate(newSessionUrl);
+                  if (!stayInCurrentPage) {
+                    navigate(newSessionUrl);
+                  }
                 } else {
                   nextStep();
                 }

@@ -347,7 +347,7 @@ export function isHostExecutionGroup(group: RegisteredGroup): boolean {
 }
 
 export function hasHostExecutionPermission(user: AuthUser): boolean {
-  return user.role === 'admin';
+  return user.role === 'admin' || user.role === 'member';
 }
 
 /**

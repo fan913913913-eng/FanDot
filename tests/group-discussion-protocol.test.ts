@@ -231,6 +231,35 @@ test('a multiline model reply retains its public text and relay after validation
   ).toThrow('GROUP_DISCUSSION_INVALID_DECISION');
 });
 
+test('a v2 speaker that drops control still publishes its own text as a plain reply', () => {
+  expect(
+    parseDiscussionDecision(
+      JSON.stringify({
+        version: 2,
+        public_message: '我反对这个方案：先砍掉自动同步。',
+      }),
+      'speaker',
+      2,
+    ),
+  ).toEqual({ action: 'reply', message: '我反对这个方案：先砍掉自动同步。' });
+  for (const text of [
+    JSON.stringify({ version: 2, public_message: '   ' }),
+    JSON.stringify({ version: 2, public_message: null }),
+    JSON.stringify({ version: 2, public_message: 'Text', control: null }),
+    JSON.stringify({ version: 2, public_message: 'Text', tools: ['shell'] }),
+  ])
+    expect(() => parseDiscussionDecision(text, 'speaker', 2)).toThrow(
+      'GROUP_DISCUSSION_INVALID_DECISION',
+    );
+  expect(() =>
+    parseDiscussionDecision(
+      JSON.stringify({ version: 2, public_message: 'Text' }),
+      'coordinator',
+      2,
+    ),
+  ).toThrow('GROUP_DISCUSSION_INVALID_DECISION');
+});
+
 test('empty model output has a distinct actionable failure', () => {
   expect(() => parseDiscussionDecision('  ', 'coordinator', 2)).toThrow(
     'GROUP_DISCUSSION_EMPTY_MODEL_OUTPUT',

@@ -34,7 +34,7 @@ export function buildRecentConversationHistoryContext(
   const maxLen = opts.maxMessageLength ?? 700;
   const historyLines = historyMsgs.map((m) => {
     const role = m.is_from_me ? 'assistant' : 'user';
-    const sender = m.is_from_me ? 'Miniclaw' : m.sender_name;
+    const sender = m.is_from_me ? '米饭' : m.sender_name;
     const truncated =
       m.content.length > maxLen ? m.content.slice(0, maxLen) + '…' : m.content;
     // Strip lone (unpaired) surrogates while preserving valid surrogate pairs

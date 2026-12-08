@@ -58,13 +58,12 @@ const fieldGroups: FieldGroup[] = [
     scope: 'runtime',
     title: '运行资源',
     description:
-      'Docker 容器使用显式容量上限；宿主机模式仅对同一会话串行，不限制不同会话并发。正在运行的任务不会被中断。',
+      '宿主机模式仅对同一会话串行，不限制不同会话并发。正在运行的任务不会被中断。',
     fields: [
       {
         key: 'containerTimeout',
         label: '默认任务最大运行时间',
-        description:
-          '容器或宿主机进程单次运行的默认最长时间；工作区可单独覆盖。',
+        description: '宿主机进程单次运行的默认最长时间；工作区可单独覆盖。',
         unit: '分钟',
         toDisplay: (value) => Math.round(value / 60_000),
         toStored: (value) => value * 60_000,
@@ -76,7 +75,7 @@ const fieldGroups: FieldGroup[] = [
         key: 'idleTimeout',
         label: '工作区运行器空闲保留时间',
         description:
-          '最后一次输出后持续无活动，达到该时长时关闭容器或宿主机运行进程。',
+          '最后一次输出后持续无活动，达到该时长时关闭宿主机运行进程。',
         unit: '分钟',
         toDisplay: (value) => Math.round(value / 60_000),
         toStored: (value) => value * 60_000,
@@ -92,17 +91,6 @@ const fieldGroups: FieldGroup[] = [
         unit: 'MB',
         toDisplay: (value) => Math.round(value / 1_048_576),
         toStored: (value) => value * 1_048_576,
-        min: 1,
-        max: 100,
-        step: 1,
-      },
-      {
-        key: 'maxConcurrentContainers',
-        label: 'Docker 容器并发上限',
-        description: '系统同时运行的 Docker 容器数量上限。',
-        unit: '个',
-        toDisplay: (value) => value,
-        toStored: (value) => value,
         min: 1,
         max: 100,
         step: 1,
@@ -826,10 +814,7 @@ export function HostIntegrationSettingsSection({
                   id="admin-host-only-mode-description"
                   className="mt-1 text-xs leading-5 text-muted-foreground"
                 >
-                  开启后，管理员拥有的工作区和定时任务会统一迁移到宿主机，并禁止再选择
-                  Docker；普通成员仍固定使用
-                  Docker。关闭后不会自动把已有工作区迁回
-                  Docker。宿主机工作区暂不支持网页终端。
+                  开启后，管理员拥有的工作区和定时任务会统一迁移到宿主机运行。宿主机工作区暂不支持网页终端。
                 </p>
               </div>
               <Switch

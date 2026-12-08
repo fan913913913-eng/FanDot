@@ -1037,7 +1037,7 @@ export function ProviderEditor({
                         系统预填环境变量
                       </h3>
                       <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                        默认值会随模型和上下文更新；修改后以你的自定义值为准。
+                        默认值会随模型和上下文更新；修改后以您的自定义值为准。
                       </p>
                     </div>
                     <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">

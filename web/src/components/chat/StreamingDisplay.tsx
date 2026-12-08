@@ -841,7 +841,7 @@ export function StreamingDisplay({
         : undefined,
   });
   const senderName = agentIdentity.name;
-  const portrait = (size: 'sm' | 'md') =>
+  const portrait = (size: 'md' | 'lg') =>
     agentProfileId ? (
       <BotIdentityAvatar
         bot={{
@@ -1046,12 +1046,6 @@ export function StreamingDisplay({
         Object.keys(streaming.taskStates).length > 0 ||
         (streaming.todos && streaming.todos.length > 0))) ||
     hasTaskAgents;
-  const hasWorkflowCards = Boolean(
-    streaming &&
-    Object.values(streaming.taskStates).some(
-      (task) => task.workflowRun || task.taskType === 'local_workflow',
-    ),
-  );
 
   // 仅在既不等待也无冻结数据时才隐藏
   if (!isWaiting && !hasStreamData) return null;
@@ -1081,10 +1075,10 @@ export function StreamingDisplay({
       );
     }
     return (
-      <div className="max-w-4xl mx-auto w-full px-4 py-3">
+      <div className="w-full py-3">
         {/* Mobile: compact avatar + name row */}
         <div className="flex items-center gap-2 mb-1.5 lg:hidden">
-          {portrait('sm')}
+          {portrait('md')}
           <span className="text-xs text-muted-foreground font-medium">
             {senderName}
           </span>
@@ -1096,32 +1090,31 @@ export function StreamingDisplay({
         </div>
 
         <div className="lg:flex lg:gap-3">
-          <div className="hidden lg:block flex-shrink-0">{portrait('md')}</div>
+          <div className="hidden lg:block flex-shrink-0">{portrait('lg')}</div>
           <div className="flex-1 min-w-0">
-            <div className="hidden lg:flex items-center gap-2 mb-1">
-              <span className="text-xs text-muted-foreground font-medium">
+            <div className="hidden lg:flex items-center gap-2 mb-2">
+              <span className="text-xs text-foreground/80 font-semibold">
                 {senderName}
               </span>
               {modelName && (
-                <span className="rounded-full border border-border/80 bg-background/80 px-2 py-0.5 text-[10px] text-muted-foreground">
+                <span className="rounded-full border border-border/80 bg-surface px-2 py-0.5 text-[10px] text-muted-foreground">
                   {modelName}
                 </span>
               )}
+              <span className="h-px flex-1 bg-border/65" aria-hidden="true" />
             </div>
-            <div className="bg-surface rounded-xl border border-border/60 px-5 py-4 font-serif shadow-card">
-              <div
-                role="status"
-                aria-live="polite"
-                className="flex items-center gap-2"
-              >
-                <Loader2
-                  aria-hidden="true"
-                  className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none"
-                />
-                <span className="text-sm text-muted-foreground">
-                  正在准备回复…
-                </span>
-              </div>
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 py-1"
+            >
+              <Loader2
+                aria-hidden="true"
+                className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none"
+              />
+              <span className="text-sm text-muted-foreground">
+                正在准备回复…
+              </span>
             </div>
           </div>
         </div>
@@ -1180,15 +1173,15 @@ export function StreamingDisplay({
 
   // ── Chat mode streaming (default) ──
   return (
-    <div className="max-w-4xl mx-auto w-full px-4 py-3">
+    <div className="w-full py-3">
       {/* Mobile: compact avatar + name row */}
-      <div className="flex items-center gap-2 mb-1.5 lg:hidden">
-        {portrait('sm')}
-        <span className="text-xs text-muted-foreground font-medium">
+      <div className="flex items-center gap-2 mb-2 lg:hidden">
+        {portrait('md')}
+        <span className="text-xs text-foreground/80 font-semibold">
           {senderName}
         </span>
         {modelName && (
-          <span className="rounded-full border border-border/80 bg-background/80 px-2 py-0.5 text-[10px] text-muted-foreground">
+          <span className="rounded-full border border-border/80 bg-surface px-2 py-0.5 text-[10px] text-muted-foreground">
             {modelName}
           </span>
         )}
@@ -1202,15 +1195,15 @@ export function StreamingDisplay({
       </div>
 
       <div className="lg:flex lg:gap-3">
-        <div className="hidden lg:block flex-shrink-0">{portrait('md')}</div>
+        <div className="hidden lg:block flex-shrink-0">{portrait('lg')}</div>
         <div className="flex-1 min-w-0">
           {/* Desktop: name row */}
-          <div className="hidden lg:flex items-center gap-2 mb-1">
-            <span className="text-xs text-muted-foreground font-medium">
+          <div className="hidden lg:flex items-center gap-2 mb-2">
+            <span className="text-xs text-foreground/80 font-semibold">
               {senderName}
             </span>
             {modelName && (
-              <span className="rounded-full border border-border/80 bg-background/80 px-2 py-0.5 text-[10px] text-muted-foreground">
+              <span className="rounded-full border border-border/80 bg-surface px-2 py-0.5 text-[10px] text-muted-foreground">
                 {modelName}
               </span>
             )}
@@ -1221,17 +1214,10 @@ export function StreamingDisplay({
                 <span className="w-1 h-1 bg-brand-400 rounded-full animate-bounce" />
               </span>
             )}
+            <span className="h-px flex-1 bg-border/65" aria-hidden="true" />
           </div>
 
-          {/* Workflow already provides the primary card surface. Keep the
-              streaming shell flat so the UI never nests one card in another. */}
-          <div
-            className={
-              hasWorkflowCards
-                ? 'overflow-hidden font-serif'
-                : 'bg-surface rounded-xl border border-border/60 px-5 py-4 overflow-hidden font-serif shadow-card'
-            }
-          >
+          <div className="overflow-hidden font-serif">
             {streaming && (
               <StreamingContent
                 streaming={streaming}

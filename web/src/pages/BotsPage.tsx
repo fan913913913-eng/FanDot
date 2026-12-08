@@ -286,7 +286,7 @@ export function BotsPage() {
           {entryError ||
             profilesError ||
             (loading || opening
-              ? '正在打开你的对话…'
+              ? '正在打开您的对话…'
               : '没有可用对话。请在团队中核对 Bot 与授权。')}
         </p>
         {(entryError || profilesError) && (
@@ -388,7 +388,7 @@ export function BotsPage() {
             role="status"
             className="py-6 text-sm text-muted-foreground motion-safe:animate-pulse"
           >
-            正在连接你的团队…
+            正在连接您的团队…
           </div>
         )}
         <div className="bot-contact-list">
@@ -417,7 +417,7 @@ export function BotsPage() {
                     </button>
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    {profile.is_default ? '你的个人协调员' : '个人团队成员'} ·{' '}
+                    {profile.is_default ? '您的个人协调员' : '个人团队成员'} ·{' '}
                     {modelFor(profile)}
                   </p>
                   {(state || nativeWork?.text) && (
@@ -466,7 +466,7 @@ export function BotsPage() {
                       : target
                         ? '开始对话'
                         : profile.is_default
-                          ? '连接你的 Dot'
+                          ? '连接您的 Dot'
                           : '准备对话'}
                   </button>
                 </div>
@@ -476,7 +476,7 @@ export function BotsPage() {
         </div>
         {!loading && !profilesError && !sorted.length && (
           <div className="product-empty">
-            <p>你的团队还没有 Bot。</p>
+            <p>您的团队还没有 Bot。</p>
             <Link
               to="/agent-profiles?create=1"
               className="product-action-secondary"

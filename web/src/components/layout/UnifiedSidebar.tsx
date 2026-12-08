@@ -258,7 +258,9 @@ export function UnifiedSidebar({
     if (!sessionTargetGroup) return [];
     const list = agentsMap[sessionTargetGroup.jid] ?? [];
     return list
-      .filter((a) => a.kind === 'conversation')
+      .filter(
+        (a) => a.kind === 'conversation' && !a.name?.endsWith(' · 群委托'),
+      )
       .slice()
       .sort((a, b) => {
         const aTs =
@@ -280,17 +282,30 @@ export function UnifiedSidebar({
     !!sessionTargetGroup &&
     location.pathname === `/chat/${sessionTargetGroup.folder}`;
 
+  // A new session always starts with 米饭, so it never inherits whichever
+  // specialist Dot the user happened to be reading.
+  const newSessionTarget = homeGroup ?? sessionTargetGroup;
+  const isViewingNewSessionTarget =
+    !!newSessionTarget &&
+    location.pathname === `/chat/${newSessionTarget.folder}`;
+  const newSessionTargetName = newSessionTarget
+    ? getAgentProfileDisplayName(
+        newSessionTarget.is_my_home
+          ? newSessionTarget.agent_profile_name || chief?.name
+          : newSessionTarget.name,
+      )
+    : '';
+
   const handleQuickNewSession = () => {
-    if (!sessionTargetGroup || !sessionTargetGroup.can_modify) return;
-    selectGroup(sessionTargetGroup.jid);
-    navigate(`/chat/${encodeURIComponent(sessionTargetGroup.folder)}?new=1`);
+    if (!newSessionTarget || !newSessionTarget.can_modify) return;
+    selectGroup(newSessionTarget.jid);
+    navigate(`/chat/${encodeURIComponent(newSessionTarget.folder)}?new=1`);
   };
 
   const handleLogoNewSession = () => {
-    const target = homeGroup ?? sessionTargetGroup;
-    if (target && target.can_modify) {
-      selectGroup(target.jid);
-      navigate(`/chat/${encodeURIComponent(target.folder)}?new=1`);
+    if (newSessionTarget && newSessionTarget.can_modify) {
+      selectGroup(newSessionTarget.jid);
+      navigate(`/chat/${encodeURIComponent(newSessionTarget.folder)}?new=1`);
       return;
     }
     navigate(BOT_FIRST_HOME_ENABLED ? '/bots?new=1' : '/chat?new=1');
@@ -462,7 +477,7 @@ export function UnifiedSidebar({
                 </TooltipTrigger>
                 <TooltipContent side="right">展开侧栏 (Ctrl+B)</TooltipContent>
               </Tooltip>
-              {sessionTargetGroup?.can_modify && (
+              {newSessionTarget?.can_modify && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
@@ -471,7 +486,7 @@ export function UnifiedSidebar({
                       aria-label="新会话"
                       className={cn(
                         'product-nav-link',
-                        isViewingTargetWorkspace &&
+                        isViewingNewSessionTarget &&
                           isDraftNewSession &&
                           'bg-brand-50 text-primary',
                       )}
@@ -512,19 +527,19 @@ export function UnifiedSidebar({
               </button>
             </div>
           )}
-          {!collapsed && sessionTargetGroup?.can_modify && (
+          {!collapsed && newSessionTarget?.can_modify && (
             <button
               type="button"
               onClick={handleQuickNewSession}
               aria-current={
-                isViewingTargetWorkspace && isDraftNewSession
+                isViewingNewSessionTarget && isDraftNewSession
                   ? 'page'
                   : undefined
               }
-              title={`在「${getAgentProfileDisplayName(sessionTargetGroup.is_my_home ? sessionTargetGroup.agent_profile_name || chief?.name : sessionTargetGroup.name)}」中开启一段全新上下文会话`}
+              title={`在「${newSessionTargetName}」中开启一段全新上下文会话`}
               className={cn(
                 'mb-1 flex min-h-10 w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer',
-                isViewingTargetWorkspace && isDraftNewSession
+                isViewingNewSessionTarget && isDraftNewSession
                   ? 'border-primary/40 bg-brand-50 text-primary'
                   : 'border-border bg-background text-foreground hover:bg-surface-hover',
               )}
@@ -532,11 +547,7 @@ export function UnifiedSidebar({
               <SquarePen size={16} className="shrink-0 text-primary" />
               <span className="truncate">新会话</span>
               <span className="ml-auto max-w-[96px] truncate text-[11px] font-normal text-muted-foreground">
-                {getAgentProfileDisplayName(
-                  sessionTargetGroup.is_my_home
-                    ? sessionTargetGroup.agent_profile_name || chief?.name
-                    : sessionTargetGroup.name,
-                )}
+                {newSessionTargetName}
               </span>
             </button>
           )}
@@ -685,63 +696,6 @@ export function UnifiedSidebar({
                   ))}
                 </>
               )}
-              <div className="flex items-center justify-between">
-                <NavLink
-                  to="/bot-groups"
-                  aria-label="群聊"
-                  className="product-nav-section !mt-3 !mb-1 block"
-                >
-                  团队群聊
-                </NavLink>
-                <button
-                  type="button"
-                  data-guide-anchor="sidebar-new-group"
-                  aria-label="新建群聊"
-                  title="新建多 Dot 协作群聊"
-                  onClick={() => quickBot?.createGroup()}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                >
-                  <Plus size={16} />
-                </button>
-              </div>
-              {secondary.owner === user?.id &&
-                secondary.groups
-                  .filter((group) =>
-                    group.name.toLowerCase().includes(search.toLowerCase()),
-                  )
-                  .map((group) => (
-                    <div
-                      key={group.id}
-                      className="group/row flex items-center gap-0.5"
-                    >
-                      <NavLink
-                        className="product-nav-link min-w-0 flex-1 !min-h-8 !py-1.5"
-                        to={'/bot-groups/' + group.id}
-                      >
-                        <MessageCircle className="text-violet-600 dark:text-violet-400" />
-                        <span className="min-w-0 flex-1 truncate">
-                          {group.name}
-                        </span>
-                      </NavLink>
-                      <button
-                        type="button"
-                        aria-label={`删除群聊 ${group.name}`}
-                        title={`删除群聊「${group.name}」`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setSidebarDeleteTarget({
-                            kind: 'group',
-                            id: group.id,
-                            name: group.name,
-                          });
-                        }}
-                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100 cursor-pointer"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
               <NavLink
                 to="/bots?view=team"
                 aria-label="我的 Dot"
@@ -802,18 +756,84 @@ export function UnifiedSidebar({
                     </div>
                   );
                 })}
+              <div className="flex items-center justify-between">
+                <NavLink
+                  to="/bot-groups"
+                  aria-label="群聊"
+                  className="product-nav-section !mt-3 !mb-1 block"
+                >
+                  团队群聊
+                </NavLink>
+                <button
+                  type="button"
+                  data-guide-anchor="sidebar-new-group"
+                  aria-label="新建群聊"
+                  title="新建多 Dot 协作群聊"
+                  onClick={() => quickBot?.createGroup()}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                >
+                  <Plus size={16} />
+                </button>
+              </div>
+              {secondary.owner === user?.id &&
+                secondary.groups
+                  .filter((group) =>
+                    group.name.toLowerCase().includes(search.toLowerCase()),
+                  )
+                  .map((group) => (
+                    <div
+                      key={group.id}
+                      className="group/row flex items-center gap-0.5"
+                    >
+                      <NavLink
+                        className="product-nav-link min-w-0 flex-1 !min-h-8 !py-1.5"
+                        to={'/bot-groups/' + group.id}
+                      >
+                        <MessageCircle className="text-violet-600 dark:text-violet-400" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {group.name}
+                        </span>
+                      </NavLink>
+                      <button
+                        type="button"
+                        aria-label={`删除群聊 ${group.name}`}
+                        title={`删除群聊「${group.name}」`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSidebarDeleteTarget({
+                            kind: 'group',
+                            id: group.id,
+                            name: group.name,
+                          });
+                        }}
+                        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100 cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
               <details className="rail-workspaces">
-                <summary>高级 · 项目工作区（隔离目录）</summary>
-                <p className="px-2 pb-2 text-[11px] leading-4 text-muted-foreground">
-                  需要独立代码目录、隔离记忆或容器环境时再建工作区；日常换话题请直接点上方「新会话」。
-                </p>
+                <summary>项目工作区 · 每个项目一个独立目录</summary>
+                <div className="mx-2 mb-2 space-y-1 rounded-lg bg-muted/40 px-2.5 py-2 text-[11px] leading-4 text-muted-foreground">
+                  <p className="font-medium text-foreground">
+                    什么时候需要它？
+                  </p>
+                  <p>
+                    要长期跟进一个项目时，给它单独开一个目录：文件、记忆和聊天记录都只属于这个项目。
+                  </p>
+                  <p>只是换个话题聊聊，直接点上方「新会话」就行，不用新建。</p>
+                </div>
                 <button
                   type="button"
                   onClick={() => setCreateOpen(true)}
                   className="product-nav-link"
                 >
-                  <Plus size={16} /> 新建项目工作区
+                  <Plus size={16} /> 新建一个项目目录
                 </button>
+                <p className="px-2 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">
+                  已有的工作区
+                </p>
                 {loading && !allGroups.length ? (
                   <SkeletonCardList count={2} compact />
                 ) : (

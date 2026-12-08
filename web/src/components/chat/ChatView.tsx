@@ -2,9 +2,8 @@ import { PocketTrigger } from '../../features/pocket/PocketPanel';
 import { MainComputerApprovals } from '../../features/pocket/ComputerApprovals';
 import { DurableInlineStatus } from '../../features/pocket/DurableInlineStatus';
 import { SettingsDrawerTrigger } from '../layout/SettingsDrawer';
-import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { createPortal } from 'react-dom';
 import { useQuickBot } from '../agents/QuickBotDialog';
+import { createPortal } from 'react-dom';
 import { useConnectionStatus } from '../../hooks/useConnectionStatus';
 import { ConversationDock } from './ConversationDock';
 import { BotIdentityAvatar } from '../common/BotIdentityAvatar';
@@ -55,14 +54,12 @@ import {
   Folder,
   Link,
   Loader2,
-  MessagesSquare,
   Monitor,
   Moon,
   PanelRightClose,
   PanelRightOpen,
   Server,
   Settings,
-  Settings2,
   SlidersHorizontal,
   SquarePen,
   Sun,
@@ -89,7 +86,6 @@ import {
 import { CHANNEL_LABEL } from '../settings/channel-meta';
 import { getAgentProfileDisplayName } from '../../utils/agent-product';
 import { normalizeInteractionMode } from '../../lib/interaction-mode';
-import { WorkspaceInteractionModeDialog } from './WorkspaceInteractionModeDialog';
 
 /** Sentinel value for binding the main conversation (vs. a specific agent) */
 const MAIN_BINDING = '__main__' as const;
@@ -152,8 +148,6 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
     return () => node.removeEventListener('scroll', onScroll, true);
   }, []);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const [showInteractionModeDialog, setShowInteractionModeDialog] =
-    useState(false);
   const [resetLoading, setResetLoading] = useState(false);
   const [creatingSession, setCreatingSession] = useState(false);
   const [cloudWorkspace, setCloudWorkspace] = useState<string | null>(null);
@@ -224,7 +218,6 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
   const handleStreamEvent = useChatStore((s) => s.handleStreamEvent);
   const handleWsNewMessage = useChatStore((s) => s.handleWsNewMessage);
   const handleStreamSnapshot = useChatStore((s) => s.handleStreamSnapshot);
-  const updateInteractionMode = useChatStore((s) => s.updateInteractionMode);
 
   const agents = useChatStore((s) => s.agents[groupJid] ?? EMPTY_AGENTS);
   const activeAgentTab = useChatStore(
@@ -253,7 +246,6 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
     null,
   );
   const navigation = useQuickBot();
-  const desktopNavigation = useMediaQuery('(min-width: 768px)');
   const mobileSessionsVisible = searchParams.get('sessions') === '1';
   useEffect(() => {
     if (mobileSessionsVisible) navigation?.history();
@@ -339,16 +331,17 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
     activeProfile?.runtime_policy?.reasoning?.effort ??
     'inherit';
   const handleSelectThinkingEffort = useCallback(
-    async (nextEffort: 'off' | 'low' | 'medium' | 'high') => {
+    async (nextEffort: 'off' | 'low') => {
       if (!activeProfile || thinkingSaving) return;
-      if (activeEffort === nextEffort) return;
+      const isCurrentlyOn = activeEffort !== 'off' && activeEffort !== 'inherit';
+      if ((nextEffort === 'low') === isCurrentlyOn) return;
       setThinkingSaving(true);
       try {
         await updateProfile(activeProfile.id, {
           runtime_policy: { reasoning: { effort: nextEffort } },
         });
       } catch {
-        toast.error('更新思考模式失败，请稍后重试');
+        toast.error('切换思考模式失败，请稍后重试');
       } finally {
         setThinkingSaving(false);
       }
@@ -541,9 +534,6 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
   const agentProfileLabel = getAgentProfileDisplayName(
     group?.agent_profile_name,
   );
-  const workspaceDisplayName = group?.is_my_home
-    ? agentProfileLabel
-    : group?.name;
   const contextSummary = group?.is_my_home ? '直接对话' : agentProfileLabel;
   // SDK Tasks 不再创建独立标签页，事件直接显示在主对话流式卡片中
 
@@ -1050,7 +1040,7 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
             key: 'env',
             icon: Server,
             label: '工作区环境',
-            value: group?.execution_mode === 'host' ? '宿主机' : 'Docker',
+            value: '宿主机',
             current: contextPanelView === 'env',
             chevron: true,
             onClick: () => setContextPanelView('env'),
@@ -1289,13 +1279,9 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
               {group.execution_mode && (
                 <span
                   className="hidden shrink-0 items-center rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-normal text-muted-foreground sm:inline-flex"
-                  title={
-                    group.execution_mode === 'host'
-                      ? '宿主机受控执行：受工作区 ACL、能力边界与审批约束'
-                      : 'Docker 容器隔离执行：在独立沙箱中运行命令与工具'
-                  }
+                  title="宿主机受控执行：受工作区 ACL、能力边界与审批约束"
                 >
-                  {group.execution_mode === 'host' ? '宿主机受控' : 'Docker 隔离'}
+                  宿主机受控
                 </span>
               )}
               {connectedChannels.length > 0 && (
@@ -1318,33 +1304,14 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
                     <span className="hidden shrink-0 text-muted-foreground/40 sm:inline">
                       ·
                     </span>
-                    <span
-                      className={`hidden shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[10px] font-medium sm:inline-flex ${group.execution_mode === 'host' ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800' : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:border-sky-800'}`}
-                    >
-                      {group.execution_mode === 'host' ? '宿主机' : 'Docker'}
+                    <span className="hidden shrink-0 items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-medium text-amber-700 sm:inline-flex dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+                      宿主机
                     </span>
                   </>
                 )}
                 <span className="shrink-0 text-muted-foreground/40">·</span>
-                <span
-                  className={cn(
-                    'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-medium',
-                    interactionMode === 'proactive'
-                      ? 'border-primary/30 bg-primary/5 text-primary'
-                      : 'border-border bg-muted/50 text-muted-foreground',
-                  )}
-                  title={
-                    interactionMode === 'proactive'
-                      ? '主动模式：由智能体决定何时发送 0～多条独立消息'
-                      : 'Assistant 模式：框架在任务完成后交付一条主回复'
-                  }
-                  aria-label={
-                    interactionMode === 'proactive'
-                      ? '当前为主动模式'
-                      : '当前为 Assistant 模式'
-                  }
-                >
-                  {interactionMode === 'proactive' ? '主动' : 'Assistant'}
+                <span className="inline-flex shrink-0 items-center rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  Assistant
                 </span>
                 {isOwnHome &&
                   imStatus &&
@@ -1370,18 +1337,6 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
                         ))}
                     </>
                   )}
-                {canModifyWorkspaceConfig && (
-                  <button
-                    type="button"
-                    onClick={() => setShowInteractionModeDialog(true)}
-                    className="inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:h-9 sm:w-auto sm:px-2.5"
-                    title="工作区设置"
-                    aria-label="工作区设置"
-                  >
-                    <Settings2 className="h-4 w-4" />
-                    <span className="hidden xl:inline">工作区设置</span>
-                  </button>
-                )}
                 {canModifyWorkspaceConfig && (
                   <button
                     type="button"
@@ -1418,29 +1373,6 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
                 <SquarePen className="size-4 text-primary" />
               )}
               <span className="hidden sm:inline">新会话</span>
-            </button>
-          )}
-          {(!navigation || desktopNavigation) && (
-            <button
-              type="button"
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:min-w-0 cursor-pointer"
-              aria-label="对话列表"
-              title="查看并切换当前工作区的全部会话"
-              onClick={() =>
-                setSearchParams(
-                  (previous) => {
-                    const next = new URLSearchParams(previous);
-                    next.set('sessions', '1');
-                    return next;
-                  },
-                  { replace: true },
-                )
-              }
-            >
-              <MessagesSquare className="size-4 shrink-0" />
-              <span className="hidden sm:inline">
-                会话 {conversationAgents.length + 1}
-              </span>
             </button>
           )}
           {currentContextWaiting && (
@@ -1828,14 +1760,6 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
           {renderContextPanel(true)}
         </SheetContent>
       </Sheet>
-
-      <WorkspaceInteractionModeDialog
-        open={showInteractionModeDialog}
-        workspaceName={workspaceDisplayName}
-        currentMode={interactionMode}
-        onClose={() => setShowInteractionModeDialog(false)}
-        onSave={(mode) => updateInteractionMode(groupJid, mode)}
-      />
 
       {/* Mobile: Terminal sheet */}
       <Sheet

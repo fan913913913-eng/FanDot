@@ -40,11 +40,15 @@ export function TeamHome({
   onActivity,
   showWork = true,
   attentionOnly = false,
+  showTeamGoalAction = true,
+  showGroups = true,
 }: {
   ownerId: string;
   onActivity: (activity: TeamOverview['activity'], verified?: boolean) => void;
   showWork?: boolean;
   attentionOnly?: boolean;
+  showTeamGoalAction?: boolean;
+  showGroups?: boolean;
 }) {
   const attentionRoot = useRef<HTMLElement>(null);
   const [composeOpen, setComposeOpen] = useState(false);
@@ -258,7 +262,7 @@ export function TeamHome({
   if (!showWork) return null;
   return (
     <>
-      {!attentionOnly && (
+      {!attentionOnly && showTeamGoalAction && (
         <>
           <section
             aria-label="团队长期委托"
@@ -485,7 +489,8 @@ export function TeamHome({
             ) : (
               <div className="flex flex-1 flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
                 <span>
-                  在群聊中为 Bot 配置范围与执行授权后，就可以在这里交代团队长期目标。
+                  团队长期目标要交给一个团队群聊：先建好群聊，并在群里给 Dot
+                  开启执行授权，就能在这里交代。
                 </span>
                 <Link
                   to="/bot-groups"
@@ -629,7 +634,7 @@ export function TeamHome({
           </div>
         )}
       </section>
-      {!attentionOnly && !!view?.groups.length && (
+      {!attentionOnly && showGroups && !!view?.groups.length && (
         <section aria-label="团队群聊" className="space-y-3">
           <h2 className="product-section-title">团队群聊</h2>
           <div>

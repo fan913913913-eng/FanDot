@@ -1,4 +1,4 @@
-import { appIconUrl } from './brand';
+import { mifanAvatarUrl } from './brand';
 const DEFAULT_AGENT_NAME = '米饭';
 
 export interface AgentDisplayIdentity {
@@ -52,7 +52,7 @@ export function resolveAgentDisplayIdentity({
 
   return {
     name,
-    imageUrl: imageUrl || (!emoji ? appIconUrl : undefined),
+    imageUrl: imageUrl || (!emoji ? mifanAvatarUrl : undefined),
     emoji,
     color,
     fallbackChar: name[0] || 'A',

@@ -13,12 +13,13 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { Message, useChatStore } from '../../stores/chat';
 import { MessageBubble } from './MessageBubble';
 import { StreamingDisplay } from './StreamingDisplay';
+import { SuggestionEntryCard } from './SuggestionDialog';
+import { ExperienceCardCallout } from './ExperienceWelcomeDialog';
 import { EmojiAvatar } from '../common/EmojiAvatar';
 import { ErrorBoundary } from '../common';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2,
-  ChevronUp,
   ChevronDown,
   AlertTriangle,
   Target,
@@ -31,7 +32,6 @@ import {
   Compass,
   Check,
 } from 'lucide-react';
-import { useDisplayMode } from '../../hooks/useDisplayMode';
 import { resolveSystemMessage } from '../../lib/system-message-registry';
 import {
   getPresentedMessageContent,
@@ -130,7 +130,8 @@ export function MessageList({
   const activeMissionId = useGuidedMissionStore((s) => s.activeMissionId);
   const completedMissions = useGuidedMissionStore((s) => s.completedMissions);
   const startMission = useGuidedMissionStore((s) => s.startMission);
-  const { mode: displayMode } = useDisplayMode();
+  const currentUserId = useAuthStore((s) => s.user?.id);
+  const [showExperienceCallout, setShowExperienceCallout] = useState(false);
   const thinkingCache = useChatStore((s) => s.thinkingCache ?? {});
   const thinkingDurationCache = useChatStore(
     (s) => s.thinkingDurationCache ?? {},
@@ -177,9 +178,8 @@ export function MessageList({
     [messages],
   );
   const parentRef = useRef<HTMLDivElement>(null);
-  const scrollStateRef = useRef({ autoScroll: true, atTop: false });
+  const scrollStateRef = useRef({ autoScroll: true });
   const [autoScroll, setAutoScroll] = useState(true);
-  const [atTop, setAtTop] = useState(false);
   const prevMessageCount = useRef(timelineMessages.length);
   // Window during which the scroll handler ignores updates and the streaming
   // RAF skips its catch-up scroll, so a user-initiated smooth scroll can run
@@ -201,6 +201,34 @@ export function MessageList({
       parent.scrollTo({ top: parent.scrollHeight });
     }, delay);
   }, []);
+
+  useEffect(() => {
+    if (agentId || loading || timelineMessages.length > 0 || activeMissionId) {
+      return;
+    }
+    try {
+      const fromLogin =
+        sessionStorage.getItem('fandot.show_experience_hint') === '1';
+      const seenKey = currentUserId
+        ? `fandot.experience_welcome_seen:${currentUserId}`
+        : null;
+      const seenBefore = seenKey ? localStorage.getItem(seenKey) === '1' : true;
+      if (fromLogin || (!seenBefore && completedMissions.length === 0)) {
+        sessionStorage.removeItem('fandot.show_experience_hint');
+        if (seenKey) localStorage.setItem(seenKey, '1');
+        setShowExperienceCallout(true);
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [
+    agentId,
+    loading,
+    timelineMessages.length,
+    activeMissionId,
+    currentUserId,
+    completedMissions.length,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -380,15 +408,10 @@ export function MessageList({
       )
         return;
       const isAtBottom = scrollHeight - scrollTop - clientHeight < 10;
-      const isAtTop = scrollTop < 50;
 
       if (scrollStateRef.current.autoScroll !== isAtBottom) {
         scrollStateRef.current.autoScroll = isAtBottom;
         setAutoScroll(isAtBottom);
-      }
-      if (scrollStateRef.current.atTop !== isAtTop) {
-        scrollStateRef.current.atTop = isAtTop;
-        setAtTop(isAtTop);
       }
 
       if (scrollTop < 100 && hasMore && !loading) {
@@ -532,10 +555,6 @@ export function MessageList({
     };
   }, [hasStreaming, agentId, groupJid, scheduleSmoothCatchUp]);
 
-  const scrollToTop = useCallback(() => {
-    parentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
-
   const scrollToBottom = useCallback(() => {
     scrollStateRef.current.autoScroll = true;
     setAutoScroll(true);
@@ -546,21 +565,17 @@ export function MessageList({
     scheduleSmoothCatchUp();
   }, [scheduleSmoothCatchUp]);
 
-  const showScrollButtons = timelineMessages.length > 0;
+  const showScrollToBottom = timelineMessages.length > 0 && !autoScroll;
 
   return (
-    <div className="relative flex-1 overflow-hidden overflow-x-hidden">
+    <div className="relative flex-1 min-h-0 overflow-hidden overflow-x-hidden">
       <div
         ref={parentRef}
         data-conversation-timeline
-        className="h-full overflow-y-auto overflow-x-hidden pb-10 pt-6"
+        className="h-full overflow-y-auto overflow-x-hidden pb-6 pt-6"
       >
         <div
-          className={
-            displayMode === 'compact'
-              ? `mx-auto px-4 min-w-0 ${timelineMessages.length === 0 && !loading ? 'flex min-h-full flex-col' : ''}`
-              : `${timelineMessages.length === 0 && !loading ? 'max-w-6xl flex min-h-full flex-col' : 'max-w-4xl'} mx-auto px-4 sm:px-6 min-w-0`
-          }
+          className={`w-full min-w-0 ${timelineMessages.length === 0 && !loading ? 'flex min-h-full flex-col' : ''}`}
         >
           {loading && hasMore && (
             <div className="flex justify-center py-4">
@@ -739,9 +754,9 @@ export function MessageList({
           {timelineMessages.length === 0 && !loading && (
             <div
               data-hc-empty-state
-              className="conversation-greeting flex flex-1 items-center justify-center py-4 px-1 sm:px-3"
+              className="conversation-greeting flex flex-1 items-center justify-center py-4"
             >
-              <div className="w-full max-w-5xl space-y-5">
+              <div className="w-full space-y-5">
                 <div className="flex items-start gap-3.5">
                   {agentProfileId ? (
                     <BotIdentityAvatar
@@ -752,7 +767,7 @@ export function MessageList({
                         avatar_emoji: agentAvatarEmoji,
                         avatar_color: agentAvatarColor,
                       }}
-                      size="lg"
+                      size="xxl"
                       state={agentAvatarState}
                     />
                   ) : (
@@ -769,11 +784,11 @@ export function MessageList({
                     <h2 className="text-[22px] font-semibold tracking-tight leading-8 text-foreground">
                       {agentId
                         ? contextLabel || '继续对话'
-                        : '今天需要我帮你处理什么？'}
+                        : '今天需要我帮您处理什么？'}
                     </h2>
                     <p className="mt-1 max-w-3xl text-[14.5px] leading-6 text-muted-foreground">
                       {agentId && contextLabel
-                        ? `“${contextLabel}”使用独立上下文。直接输入你的问题。`
+                        ? `“${contextLabel}”使用独立上下文。直接输入您的问题。`
                         : `我是 ${agentIdentity.name}。可直接对话，或交代一项可持续推进、可审批核验的工作。`}
                     </p>
                     {!agentId && (
@@ -781,16 +796,12 @@ export function MessageList({
                         {executionMode && (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 font-medium text-foreground/80">
                             <ShieldCheck className="size-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
-                            {executionMode === 'host'
-                              ? '宿主机受控执行'
-                              : 'Docker 隔离沙箱'}
+                            宿主机受控执行
                           </span>
                         )}
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 font-medium text-foreground/80">
                           <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
-                          {interactionMode === 'proactive'
-                            ? '主动协同模式'
-                            : 'Assistant 模式'}
+                          Assistant 模式
                         </span>
                         {connectedChannels && connectedChannels.length > 0 ? (
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-0.5 font-medium text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -831,6 +842,10 @@ export function MessageList({
                           真实操作引导，一步步跑通核心能力
                         </span>
                       </div>
+                      <ExperienceCardCallout
+                        visible={showExperienceCallout && !activeMissionId}
+                        onDismiss={() => setShowExperienceCallout(false)}
+                      />
                       <div
                         className={`grid gap-3.5 ${
                           goalsEnabled ? 'md:grid-cols-3' : 'md:grid-cols-2'
@@ -839,9 +854,9 @@ export function MessageList({
                         {(
                           goalsEnabled
                             ? ([
+                                'long-term-goal',
                                 'personal-loop',
                                 'team-collab',
-                                'long-term-goal',
                               ] as readonly GuidedMissionId[])
                             : ([
                                 'personal-loop',
@@ -887,7 +902,10 @@ export function MessageList({
                             <button
                               key={missionId}
                               type="button"
-                              onClick={() => startMission(missionId)}
+                              onClick={() => {
+                                setShowExperienceCallout(false);
+                                startMission(missionId);
+                              }}
                               className={`group flex min-h-11 flex-col items-start justify-between gap-2.5 rounded-xl border p-4 text-left shadow-card transition-all hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
                                 isRunningMission
                                   ? tone.cardActive
@@ -900,9 +918,6 @@ export function MessageList({
                                     className={`rounded-md border px-2 py-0.5 text-xs font-medium ${tone.badge}`}
                                   >
                                     {mission.badge}
-                                  </span>
-                                  <span className="text-xs text-muted-foreground">
-                                    {mission.durationLabel}
                                   </span>
                                 </span>
                                 {isRunningMission ? (
@@ -1034,6 +1049,8 @@ export function MessageList({
                     </div>
                   </div>
                 )}
+
+                <SuggestionEntryCard />
               </div>
             </div>
           )}
@@ -1091,27 +1108,17 @@ export function MessageList({
         </div>
       </div>
 
-      {/* Floating scroll buttons */}
-      {showScrollButtons && (
-        <div className="absolute right-4 bottom-4 flex flex-col gap-1.5">
-          {!atTop && (
-            <button
-              onClick={scrollToTop}
-              className="w-8 h-8 rounded-full bg-foreground/5 backdrop-blur-sm flex items-center justify-center text-muted-foreground/60 hover:text-foreground hover:bg-foreground/10 transition-all cursor-pointer"
-              title="回到顶部"
-            >
-              <ChevronUp className="w-4 h-4" />
-            </button>
-          )}
-          {!autoScroll && (
-            <button
-              onClick={scrollToBottom}
-              className="w-8 h-8 rounded-full bg-foreground/5 backdrop-blur-sm flex items-center justify-center text-muted-foreground/60 hover:text-foreground hover:bg-foreground/10 transition-all cursor-pointer"
-              title="回到底部"
-            >
-              <ChevronDown className="w-4 h-4" />
-            </button>
-          )}
+      {/* Scroll-to-bottom button: only visible when scrolled up into history */}
+      {showScrollToBottom && (
+        <div className="absolute right-5 bottom-4">
+          <button
+            onClick={scrollToBottom}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-surface hover:text-foreground cursor-pointer"
+            title="回到底部"
+            aria-label="回到底部"
+          >
+            <ChevronDown className="w-4 h-4" />
+          </button>
         </div>
       )}
     </div>

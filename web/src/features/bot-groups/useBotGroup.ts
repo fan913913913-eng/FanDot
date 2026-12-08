@@ -295,9 +295,12 @@ export function useGroupCommand(scope: string) {
         retained.current = null;
         setPending(null);
         const code = (failure as ApiError).body?.code;
+        const serverMsg = (failure as ApiError).message;
         setError(
           botGroupErrorMessage(code) ??
-            '服务端拒绝了操作，请刷新并核对权限、成员范围或群聊版本。',
+            (serverMsg && /[\u4e00-\u9fff]/.test(serverMsg)
+              ? serverMsg
+              : '服务端拒绝了操作，请刷新并核对权限、成员范围或群聊版本。'),
         );
       } else setError('尚未确认提交结果。请核对群聊后，使用原标识重试。');
       return null;

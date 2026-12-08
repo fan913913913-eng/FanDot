@@ -22,7 +22,6 @@ import type {
   AgentInfo,
   AvailableImGroup,
   CreateWorkspaceOptions,
-  InteractionMode,
   WorkspaceDeleteImpact,
 } from '../types';
 import { applyFollowUpTransition } from '../lib/message-timeline';
@@ -30,7 +29,6 @@ import {
   normalizeGroupInteractionMode,
   normalizeInteractionMode,
 } from '../lib/interaction-mode';
-import { useGroupsStore } from './groups';
 import {
   applyRunFinished,
   applyRunStarted,
@@ -401,10 +399,6 @@ interface ChatState {
     options?: CreateWorkspaceOptions,
   ) => Promise<{ jid: string; folder: string }>;
   renameFlow: (jid: string, name: string) => Promise<void>;
-  updateInteractionMode: (
-    jid: string,
-    interactionMode: InteractionMode,
-  ) => Promise<boolean>;
   togglePin: (jid: string) => Promise<void>;
   inspectDeleteFlow: (jid: string) => Promise<WorkspaceDeleteImpact>;
   deleteFlow: (
@@ -2006,11 +2000,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
       return true;
     } catch (err) {
-      // 弱网/断网/后端 500 等场景：记录错误并给用户可见的 toast，
+      // 弱网/断网/后端 500/429 等场景：记录错误并给用户可见的 toast，
       // 返回 false 让调用方（MessageInput）保留输入不清空。
-      const message = err instanceof Error ? err.message : String(err);
+      const message =
+        extractErrorMessage(err) || '消息未发送，请检查网络后重试';
       set({ error: message });
-      showToast('发送失败', '消息未发送，输入已保留，请检查网络后重试');
+      showToast('发送失败', `${message}，输入已保留`);
       return false;
     }
   },
@@ -2383,34 +2378,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
-    }
-  },
-
-  updateInteractionMode: async (jid, interactionMode) => {
-    try {
-      await api.patch<{ success: boolean }>(
-        `/api/groups/${encodeURIComponent(jid)}`,
-        { interaction_mode: interactionMode },
-      );
-      const patchGroups = (groups: Record<string, GroupInfo>) => {
-        const group = groups[jid];
-        if (!group) return groups;
-        return {
-          ...groups,
-          [jid]: { ...group, interaction_mode: interactionMode },
-        };
-      };
-      set((state) => ({
-        groups: patchGroups(state.groups),
-        error: null,
-      }));
-      useGroupsStore.setState((state) => ({
-        groups: patchGroups(state.groups),
-      }));
-      return true;
-    } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
-      return false;
     }
   },
 
@@ -3883,7 +3850,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         return true;
       }
     } catch (err) {
-      const detail = err instanceof Error ? err.message : '服务器未确认消息';
+      const detail = extractErrorMessage(err) || '服务器未确认消息';
       showToast('发送失败', `${detail}，输入已保留，请稍后重试`);
       return false;
     }

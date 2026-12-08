@@ -73,7 +73,7 @@ export function SetupPage() {
             FanDot（米饭）初始设置
           </h1>
           <p className="text-sm text-muted-foreground">
-            先创建管理员账号，开启你的个人 AI 助手与专职团队（支持长期委托、多渠道互通与隔离记忆）
+            先创建管理员账号，开启您的个人 AI 助手与专职团队（支持长期委托、多渠道互通与隔离记忆）
           </p>
         </div>
 

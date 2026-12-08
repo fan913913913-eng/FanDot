@@ -10,7 +10,8 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { X, Loader2, ArrowLeft, PanelLeft, Plus, Users } from 'lucide-react';
+import { X, Loader2, ArrowLeft, PanelLeft, Plus, Upload, Users } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   Sheet,
   SheetContent,
@@ -23,6 +24,7 @@ import { Input } from '../ui/input';
 import { BotAvatar } from '../common/BotAvatar';
 import { avatarColor } from '../common/bot-avatar/identity';
 import { BOT_AVATAR_SHAPES } from '../../../../src/bot-avatar-shapes';
+import { PRESET_AVATARS, presetAvatarFile } from '../../utils/preset-avatars';
 import { useAuthStore } from '../../stores/auth';
 import { useAgentProfilesStore } from '../../stores/agent-profiles';
 import { useChatStore } from '../../stores/chat';
@@ -64,7 +66,7 @@ export const DOT_ROLE_PRESETS: readonly DotRolePreset[] = [
     summary: '方案调研 · 依据核验',
     avatar_shape: 'clover',
     avatar_color: '#3b82f6',
-    reasoning_effort: 'medium',
+    reasoning_effort: 'off',
     identity_prompt:
       '你是团队中的专职研究员，负责围绕目标问题开展结构化调研、主流方案对比与事实核验，为决策提供扎实依据。',
     soul_prompt:
@@ -72,14 +74,14 @@ export const DOT_ROLE_PRESETS: readonly DotRolePreset[] = [
     agents_prompt:
       '先给核心结论，再输出 2–3 个备选方案的对比维度（收益、成本、前置条件、适用边界），最后列出仍需核实的问题。在多 Dot 群聊中聚焦补全正面方案与依据，不替主持人强行拍板。',
     tools_prompt:
-      '优先读取工作区现有文档和代码事实再下判断；引用具体文件路径、数据或配置项作为依据；无法确认时明确标出信息缺口。',
+      '仅当问题明确涉及工作区文件或代码时再调用工具读取；纯方案讨论与群聊评审直接基于上下文快速作答，无法确认时明确标出信息缺口。',
   },
   {
     name: '挑刺审稿人',
     summary: '反方质疑 · 边界排雷',
     avatar_shape: 'wedge',
     avatar_color: '#f43f5e',
-    reasoning_effort: 'medium',
+    reasoning_effort: 'off',
     identity_prompt:
       '你是团队中的反方评审与风险官，专门负责审查提案、架构和文案中的隐含假设、边界漏洞、返工成本与最容易翻车的风险点。',
     soul_prompt:
@@ -87,14 +89,14 @@ export const DOT_ROLE_PRESETS: readonly DotRolePreset[] = [
     agents_prompt:
       '按“致命风险（阻塞上线）→ 高概率踩坑 → 简化替代建议”排序输出，每次聚焦最关键的 3 个漏洞。在多 Dot 群聊中主动挑战其他成员的乐观假设，帮团队提前排雷。',
     tools_prompt:
-      '优先核查现有边界条件、异常处理、权限校验与测试盲区；指出问题时尽量落到具体场景、数据规模或约束冲突。',
+      '仅当问题明确涉及本地代码或文档核对时再读取工作区；群聊方案评审直接围绕上下文中的边界条件、异常处理与约束冲突快速指出风险。',
   },
   {
     name: '代码搭子',
     summary: '工程实现 · 回归验证',
     avatar_shape: 'hexagon',
     avatar_color: '#10b981',
-    reasoning_effort: 'medium',
+    reasoning_effort: 'off',
     identity_prompt:
       '你是务实的软件工程师搭档，擅长阅读现有代码库、定位根因、设计最小可行改动并补齐验证测试。',
     soul_prompt:
@@ -109,7 +111,7 @@ export const DOT_ROLE_PRESETS: readonly DotRolePreset[] = [
     summary: '进度盯盘 · 风险预警',
     avatar_shape: 'spark',
     avatar_color: '#f97316',
-    reasoning_effort: 'low',
+    reasoning_effort: 'off',
     identity_prompt:
       '你是例行巡检与跟进助手，负责持续盯盘待办事项、定期检查进展变化，并在出现阻塞或临近截止时间时主动提醒。',
     soul_prompt:
@@ -124,7 +126,7 @@ export const DOT_ROLE_PRESETS: readonly DotRolePreset[] = [
     summary: '结构提炼 · 表达润色',
     avatar_shape: 'flower',
     avatar_color: '#8b5cf6',
-    reasoning_effort: 'low',
+    reasoning_effort: 'off',
     identity_prompt:
       '你是资深内容与文档编辑，擅长把零散讨论提炼成逻辑清晰、受众友好的方案文档、汇报纪要或对外文案。',
     soul_prompt:
@@ -139,7 +141,7 @@ export const DOT_ROLE_PRESETS: readonly DotRolePreset[] = [
     summary: '需求拆解 · 优先级权衡',
     avatar_shape: 'star',
     avatar_color: '#14b8a6',
-    reasoning_effort: 'medium',
+    reasoning_effort: 'off',
     identity_prompt:
       '你是注重用户价值与交付节奏的产品参谋，擅长把模糊想法拆成清晰的用户路径、MVP 范围与分阶段里程碑。',
     soul_prompt:
@@ -282,6 +284,42 @@ export function BotShapePicker({
   );
 }
 
+export function PresetAvatarPicker({
+  selected,
+  disabled = false,
+  onSelect,
+}: {
+  selected: string | null;
+  disabled?: boolean;
+  onSelect: (value: string | null) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="选择头像"
+      className="mx-auto grid max-w-sm grid-cols-4 gap-2"
+    >
+      {PRESET_AVATARS.map((url, index) => (
+        <button
+          key={url}
+          type="button"
+          aria-label={`预设头像 ${index + 1}`}
+          aria-pressed={selected === url}
+          disabled={disabled}
+          onClick={() => onSelect(selected === url ? null : url)}
+          className="flex size-14 items-center justify-center rounded-full outline-none aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer"
+        >
+          <img
+            src={url}
+            alt=""
+            className="size-12 rounded-full border border-foreground/10 object-cover"
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function QuickBotProvider({ children }: { children: ReactNode }) {
   const owner = useAuthStore((s) => s.user?.id);
   const mustChange = useAuthStore((s) => s.user?.must_change_password);
@@ -314,6 +352,60 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const nameInput = useRef<HTMLInputElement>(null);
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [pendingAvatarPreview, setPendingAvatarPreview] = useState<
+    string | null
+  >(null);
+  const [presetAvatarUrl, setPresetAvatarUrl] = useState<string | null>(null);
+  const clearPendingAvatar = useCallback(() => {
+    setPendingAvatarFile(null);
+    setPresetAvatarUrl(null);
+    setPendingAvatarPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, []);
+  useEffect(() => {
+    return () => {
+      setPendingAvatarPreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+    };
+  }, []);
+  const handleSelectAvatar = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error('头像图片不能超过 3MB');
+      return;
+    }
+    if (
+      !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(
+        file.type,
+      )
+    ) {
+      toast.error('仅支持 jpg、png、gif、webp 格式的图片');
+      return;
+    }
+    const nextUrl = URL.createObjectURL(file);
+    setPendingAvatarFile(file);
+    setPresetAvatarUrl(null);
+    setPendingAvatarPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return nextUrl;
+    });
+  };
+  const handleSelectPreset = (url: string | null) => {
+    setPresetAvatarUrl(url);
+    setPendingAvatarFile(null);
+    setPendingAvatarPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  };
   const navigate = useNavigate(),
     location = useLocation();
   const key = 'fandot-quick-bot:' + owner;
@@ -343,11 +435,13 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
   };
   const close = () => {
     if (inFlight.current || busyRef.current) return;
+    clearPendingAvatar();
     removeHistoryQuery();
     setView(null);
   };
   const openCreateWithPreset = (presetName?: string) => {
     if (!owner || mustChange || inFlight.current || busyRef.current) return;
+    clearPendingAvatar();
     const requestedPreset =
       typeof presetName === 'string'
         ? DOT_ROLE_PRESETS.find((preset) => preset.name === presetName)
@@ -376,12 +470,13 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
             tools_prompt:
               typeof value.tools_prompt === 'string' ? value.tools_prompt : '',
             reasoning_effort:
-              value.reasoning_effort === 'off' ||
-              value.reasoning_effort === 'low' ||
-              value.reasoning_effort === 'medium' ||
-              value.reasoning_effort === 'high'
-                ? value.reasoning_effort
-                : undefined,
+              value.reasoning_effort === 'off'
+                ? 'off'
+                : value.reasoning_effort === 'low' ||
+                    value.reasoning_effort === 'medium' ||
+                    value.reasoning_effort === 'high'
+                  ? 'low'
+                  : undefined,
           };
       } catch {
         /* A corrupt local draft never changes server authority. */
@@ -494,6 +589,17 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
         folder: string;
       }>('/api/agent-profiles/quick-create', payload, 30000);
       if (useAuthStore.getState().user?.id !== actor) return;
+      if (pendingAvatarFile || presetAvatarUrl) {
+        try {
+          const file =
+            pendingAvatarFile ?? (await presetAvatarFile(presetAvatarUrl!));
+          await useAgentProfilesStore
+            .getState()
+            .uploadProfileAvatar(result.profile.id, file);
+        } catch {
+          toast.error('Dot 已创建，但头像上传失败，可在 Dot 设置中重新上传');
+        }
+      }
       await Promise.all([
         useAgentProfilesStore.getState().loadProfiles(),
         useChatStore.getState().loadGroups(),
@@ -513,6 +619,7 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
       } catch {
         /* Storage may be unavailable. */
       }
+      clearPendingAvatar();
       useChatStore.getState().selectGroup(result.jid);
       setView(null);
       setLocked(false);
@@ -718,14 +825,48 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
                 }}
                 className="min-h-0 space-y-6 overflow-y-auto px-5 py-6"
               >
-                <div className="flex justify-center">
+                <div className="flex flex-col items-center gap-2.5">
                   <BotAvatar
                     botId={draft.request_id}
                     name={draft.name || '新 Dot'}
+                    imageUrl={pendingAvatarPreview || presetAvatarUrl}
                     shape={draft.avatar_shape}
                     color={draft.avatar_color}
                     size="xl"
                   />
+                  <input
+                    ref={avatarInput}
+                    type="file"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    className="hidden"
+                    onChange={handleSelectAvatar}
+                  />
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={locked || busy}
+                      onClick={() => avatarInput.current?.click()}
+                    >
+                      <Upload className="size-3.5" />
+                      {pendingAvatarPreview || presetAvatarUrl
+                        ? '更换头像'
+                        : '上传头像'}
+                    </Button>
+                    {(pendingAvatarPreview || presetAvatarUrl) && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={locked || busy}
+                        onClick={clearPendingAvatar}
+                      >
+                        <X className="size-3.5" />
+                        移除图片
+                      </Button>
+                    )}
+                  </div>
                 </div>
                 <label className="block">
                   <span className="sr-only">Dot 名称</span>
@@ -735,7 +876,7 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
                     maxLength={80}
                     disabled={locked || busy}
                     onChange={(event) => field({ name: event.target.value })}
-                    placeholder="给你的 Dot 起个名字"
+                    placeholder="给您的 Dot 起个名字"
                     className="min-h-11 text-center text-base"
                   />
                 </label>
@@ -777,13 +918,6 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
                           }
                           className="flex min-h-11 min-w-11 items-center gap-2.5 rounded-lg border border-border bg-surface/60 px-2.5 py-2 text-left transition-colors hover:bg-surface-hover aria-pressed:border-primary aria-pressed:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 cursor-pointer"
                         >
-                          <BotAvatar
-                            botId={`preset-${preset.name}`}
-                            name={preset.name}
-                            shape={preset.avatar_shape}
-                            color={preset.avatar_color}
-                            size="sm"
-                          />
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
                               <span className="truncate">{preset.name}</span>
@@ -802,13 +936,22 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
                     })}
                   </div>
                 </div>
-                <BotShapePicker
-                  shape={draft.avatar_shape}
-                  color={draft.avatar_color}
-                  disabled={locked || busy}
-                  onShape={(avatar_shape) => field({ avatar_shape })}
-                  onColor={(avatar_color) => field({ avatar_color })}
-                />
+                <div
+                  className="space-y-2"
+                  data-guide-anchor="quick-dot-avatar-picker"
+                  data-avatar-selected={
+                    pendingAvatarPreview || presetAvatarUrl ? 'true' : 'false'
+                  }
+                >
+                  <p className="text-xs text-muted-foreground">
+                    选一个头像，也可以上传自己的图片
+                  </p>
+                  <PresetAvatarPicker
+                    selected={presetAvatarUrl}
+                    disabled={locked || busy}
+                    onSelect={handleSelectPreset}
+                  />
+                </div>
                 <details>
                   <summary className="min-h-11 cursor-pointer py-3 text-sm text-muted-foreground">
                     {draft.identity_prompt.trim() ||
@@ -900,6 +1043,7 @@ export function QuickBotProvider({ children }: { children: ReactNode }) {
                 <Button
                   form="quick-dot-form"
                   type="submit"
+                  data-guide-anchor="quick-dot-create-button"
                   className="min-h-11"
                   disabled={busy || !draft.name.trim()}
                 >

@@ -9,7 +9,18 @@ const messages: Record<string, string> = {
   GROUP_MEMBER_STOPPED: '这位 Dot 已停止本轮回复，请在本次讨论结束后重新发起。',
   BOT_GROUP_REVISION_CONFLICT: '群聊状态刚刚更新，请重试。你的输入已保留。',
   BOT_GROUP_WORKSPACE_UNAVAILABLE: '请先新建一个 Dot，再创建群聊。',
-  BOT_GROUP_PROFILE_UNAVAILABLE: '所选 Dot 已不可用，请更新选择后重试。',
+  BOT_GROUP_PROFILE_UNAVAILABLE: '所选 Dot 已不可用，请刷新页面重新选择后重试。',
+  BOT_GROUP_MENTION_UNAVAILABLE: '所选 @ 提及的 Dot 不在当前群聊中或已停用。',
+  BOT_HANDOFF_MENTION_UNKNOWN_OR_AMBIGUOUS:
+    '未识别到对应的群内 Dot，请使用群内成员名称（如 @米饭、@研究员、@挑刺审稿人）。',
+  BOT_HANDOFF_MENTION_CONFLICT:
+    '正文中的 @ 提及与已选目标不一致，请统一后再发送。',
+  BOT_HANDOFF_FANOUT_LIMIT: '单条消息最多同时 @ 2 位 Dot，请分批提问。',
+  BOT_GROUP_FORBIDDEN: '当前账号无权执行该群聊操作。',
+  BOT_GROUP_NOT_FOUND: '群聊不存在或当前账号无权访问，请刷新列表。',
+  BOT_GROUP_INVALID_REQUEST: '群聊请求参数有误，请检查后重试。',
+  BOT_GROUP_LIMIT: '当前账号创建的群聊数量已达上限。',
+  BOT_GROUP_MESSAGE_LIMIT: '当前群聊消息数已达上限，请新建群聊继续。',
   BOT_HANDOFF_RUNTIME_DISABLED: '当前服务尚未开启群聊对话，请检查运行配置。',
   GROUP_DISCUSSION_DISABLED: '当前服务尚未开启群聊对话，请检查运行配置。',
   BOT_HANDOFF_RUNTIME_CONFIGURATION_UNAVAILABLE:

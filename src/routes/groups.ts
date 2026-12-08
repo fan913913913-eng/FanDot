@@ -599,7 +599,7 @@ groupRoutes.post('/', authMiddleware, async (c) => {
 
   const authUser = c.get('user') as AuthUser;
   const adminHostOnlyMode =
-    authUser.role === 'admin' &&
+    hasHostExecutionPermission(authUser) &&
     authUser.status === 'active' &&
     getSystemSettings().adminHostOnlyMode;
   if (adminHostOnlyMode && validation.data.execution_mode === 'container') {
@@ -612,12 +612,12 @@ groupRoutes.post('/', authMiddleware, async (c) => {
     );
   }
 
-  // Members always stay container-isolated. Administrators in hybrid mode
-  // retain the existing Docker-availability fallback.
+  // Active admins and members with host execution permission fall back to host
+  // mode when Docker is unavailable so every isolated account has full access.
   const executionMode = adminHostOnlyMode
     ? 'host'
     : validation.data.execution_mode ||
-      (authUser.role === 'admin' && !(await isDockerAvailable())
+      (hasHostExecutionPermission(authUser) && !(await isDockerAvailable())
         ? 'host'
         : 'container');
   const interactionMode = validation.data.interaction_mode ?? 'assistant';

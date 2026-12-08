@@ -1255,6 +1255,20 @@ export function initDatabase(): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS user_suggestions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      username TEXT NOT NULL,
+      display_name TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'general',
+      content TEXT NOT NULL,
+      contact TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'new',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_user_suggestions_created
+      ON user_suggestions(created_at DESC);
   `);
 
   // v51 usage event ledger columns. These must be added before creating the
@@ -8899,7 +8913,7 @@ export function commitAgentBuilderDraft(
   })();
 }
 
-const DEFAULT_AGENT_PROFILE_NAME = 'Miniclaw';
+const DEFAULT_AGENT_PROFILE_NAME = '米饭';
 const LEGACY_DEFAULT_AGENT_PROFILE_NAMES = ['Default Agent'];
 
 export function getOrCreateDefaultAgentProfile(userId: string): AgentProfile {
@@ -10970,7 +10984,7 @@ export function forceActiveAdminRuntimesToHost(): AdminHostOnlyMigrationResult {
         SELECT DISTINCT rg.folder
         FROM registered_groups rg
         JOIN users u ON u.id = rg.created_by
-        WHERE u.role = 'admin' AND u.status = 'active'
+        WHERE u.role IN ('admin', 'member') AND u.status = 'active'
       `;
       return forceRuntimesToHostForFolderQuery(adminFolderSql);
     })
@@ -11416,7 +11430,7 @@ export function ensureUserHomeGroup(
     name,
     folder,
     added_at: now,
-    executionMode: isAdmin ? 'host' : 'container',
+    executionMode: 'host',
     created_by: userId,
     is_home: true,
   };
@@ -12823,7 +12837,7 @@ export function registerUserWithoutInvite(input: {
   updated_at: string;
 }): RegisterUserWithoutInviteResult {
   const role: UserRole = 'member';
-  const permissions: Permission[] = [];
+  const permissions: Permission[] = getDefaultPermissions(role);
 
   try {
     db.prepare(
@@ -14815,6 +14829,80 @@ export function tryIncrementRedeemCodeUsage(
     ).run(code, userId, now);
     return true;
   })();
+}
+
+export type UserSuggestionCategory = 'ux' | 'feature' | 'bug' | 'general';
+export type UserSuggestionStatus = 'new' | 'read' | 'resolved';
+
+export interface UserSuggestionRecord {
+  id: string;
+  user_id: string;
+  username: string;
+  display_name: string;
+  category: UserSuggestionCategory;
+  content: string;
+  contact: string;
+  status: UserSuggestionStatus;
+  created_at: string;
+}
+
+export function createUserSuggestion(input: {
+  id: string;
+  user_id: string;
+  username: string;
+  display_name: string;
+  category: UserSuggestionCategory;
+  content: string;
+  contact: string;
+  created_at: string;
+}): UserSuggestionRecord {
+  db.prepare(
+    `INSERT INTO user_suggestions
+       (id, user_id, username, display_name, category, content, contact, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)`,
+  ).run(
+    input.id,
+    input.user_id,
+    input.username,
+    input.display_name,
+    input.category,
+    input.content,
+    input.contact,
+    input.created_at,
+  );
+  return {
+    ...input,
+    status: 'new',
+  };
+}
+
+export function listUserSuggestions(limit = 200): UserSuggestionRecord[] {
+  const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+  return db
+    .prepare(
+      `SELECT id, user_id, username, display_name, category, content, contact, status, created_at
+       FROM user_suggestions
+       ORDER BY created_at DESC
+       LIMIT ?`,
+    )
+    .all(safeLimit) as UserSuggestionRecord[];
+}
+
+export function updateUserSuggestionStatus(
+  id: string,
+  status: UserSuggestionStatus,
+): boolean {
+  const result = db
+    .prepare('UPDATE user_suggestions SET status = ? WHERE id = ?')
+    .run(status, id);
+  return result.changes > 0;
+}
+
+export function deleteUserSuggestion(id: string): boolean {
+  const result = db
+    .prepare('DELETE FROM user_suggestions WHERE id = ?')
+    .run(id);
+  return result.changes > 0;
 }
 
 /**

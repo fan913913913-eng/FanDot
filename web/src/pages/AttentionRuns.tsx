@@ -41,8 +41,8 @@ export function AttentionRuns() {
     <div className="min-h-full bg-background">
       <div className="mx-auto max-w-3xl p-4 sm:p-6">
         <PageHeader
-          title="需要你处理"
-          subtitle="停住的工作和等你确认的操作"
+          title="需要您处理"
+          subtitle="停住的工作和等您确认的操作"
           className="mb-5"
           actions={
             <Link to="/tasks" className="text-sm text-muted-foreground">
@@ -57,7 +57,7 @@ export function AttentionRuns() {
         )}
         {items && items.length === 0 && (
           <EmptyState
-            title="没有需要你处理的工作"
+            title="没有需要您处理的工作"
             description="进行中的对话会留在会话里。"
           />
         )}

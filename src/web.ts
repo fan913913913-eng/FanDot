@@ -80,6 +80,7 @@ import workspaceRoutes from './routes/workspaces.js';
 import { usage as usageRoutes } from './routes/usage.js';
 import billingRoutes from './routes/billing.js';
 import bugReportRoutes from './routes/bug-report.js';
+import suggestionsRoutes from './routes/suggestions.js';
 import channelAccountRoutes, {
   injectChannelAccountDeps,
 } from './routes/channel-accounts.js';
@@ -314,6 +315,7 @@ app.route('/api', monitorRoutes);
 app.route('/api/usage', usageRoutes);
 app.route('/api/billing', billingRoutes);
 app.route('/api/bug-report', bugReportRoutes);
+app.route('/api/suggestions', suggestionsRoutes);
 app.route('/api/channel-accounts', channelAccountRoutes);
 
 // --- POST /api/messages ---
@@ -2071,11 +2073,16 @@ function setupWebSocket(server: any): WebSocketServer {
               return;
             }
             if (isHostExecutionGroup(targetGroup)) {
-              if (session.role !== 'admin') {
-                sendWsError('宿主机模式需要管理员权限', chatJid);
+              if (
+                !hasHostExecutionPermission({
+                  id: session.user_id,
+                  role: session.role,
+                } as AuthUser)
+              ) {
+                sendWsError('当前账号无宿主机执行权限', chatJid);
                 logger.warn(
                   { chatJid, userId: session.user_id },
-                  'WebSocket send_message blocked: host mode requires admin',
+                  'WebSocket send_message blocked: host execution permission required',
                 );
                 return;
               }
@@ -2594,10 +2601,13 @@ function safeBroadcast(
  * - Set<string>: the owner user ID
  * - null: ownership unresolvable → default-deny
  */
-/** Check if a chatJid belongs to a host-mode group (for broadcast filtering) */
-function isHostGroupJid(chatJid: string): boolean {
-  const group = getRegisteredGroup(chatJid);
-  return !!group && isHostExecutionGroup(group);
+/**
+ * Check if a chatJid broadcast should be restricted to admins only.
+ * Host-mode workspaces are enabled for active members as well, and workspace
+ * isolation is strictly enforced via allowedUserIds in safeBroadcast.
+ */
+function isHostGroupJid(_chatJid: string): boolean {
+  return false;
 }
 
 /**

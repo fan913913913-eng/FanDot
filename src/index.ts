@@ -4088,7 +4088,7 @@ async function handleNewCommand(
     added_at: now,
     executionMode: isAdminHostOnlyOwner(userId)
       ? 'host'
-      : getUserById(userId)?.role === 'admin' && !(await isDockerAvailable())
+      : canExecuteOnHost(getUserById(userId)) && !(await isDockerAvailable())
         ? 'host'
         : 'container',
     created_by: userId,
@@ -5133,14 +5133,18 @@ function loadState(): void {
     logger.warn({ err }, 'Failed to ensure user home groups');
   }
 
-  // Enforce execution mode on all is_home groups:
-  // - admin home → host mode
-  // - member home → container mode
+  // Enforce host execution mode on all active admin & member web workspaces
+  // (including home and QuickBot workspaces) so experience users match admin behavior.
   for (const [jid, group] of Object.entries(registeredGroups)) {
-    if (!group.is_home) continue;
+    if (!group.is_home && !jid.startsWith('web:')) continue;
 
     const owner = group.created_by ? getUserById(group.created_by) : undefined;
-    const expectedMode = owner?.role === 'admin' ? 'host' : 'container';
+    const expectedMode =
+      owner &&
+      (owner.role === 'admin' || owner.role === 'member') &&
+      owner.status === 'active'
+        ? 'host'
+        : 'container';
 
     if (group.executionMode !== expectedMode) {
       group.executionMode = expectedMode;
@@ -21698,7 +21702,15 @@ async function main(): Promise<void> {
   // stay queued and are promoted one-by-one after each completed query.
   recoverDurableFollowUps();
   const schedulerDeps: import('./task-scheduler.js').SchedulerDependencies = {
-    registeredGroups: () => registeredGroups,
+    // Workspaces registered while the process is running (a new user's home
+    // group, a group created from the UI) never enter the startup snapshot, so
+    // runs targeting them failed with "Target group not registered".
+    registeredGroups: () => {
+      for (const [jid, group] of Object.entries(getAllRegisteredGroups())) {
+        if (!registeredGroups[jid]) registeredGroups[jid] = group;
+      }
+      return registeredGroups;
+    },
     getSessions: () => sessions,
     queue,
     onProcess: (

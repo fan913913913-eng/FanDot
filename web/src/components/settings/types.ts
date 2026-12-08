@@ -149,6 +149,7 @@ export type SettingsTab =
   | 'mcp-servers'
   | 'plugins'
   | 'users'
+  | 'suggestions'
   | 'about'
   | 'bindings'
   | 'usage'

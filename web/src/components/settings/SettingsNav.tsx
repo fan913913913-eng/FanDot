@@ -1,10 +1,9 @@
 import {
   ArrowLeft,
-  CreditCard,
   Gauge,
+  Heart,
   Info,
   MessageSquare,
-  Palette,
   Shield,
   ShieldCheck,
   Bot,
@@ -58,11 +57,6 @@ const accountItems: NavItem[] = [
 const systemItems: NavItem[] = [
   { key: 'observability', label: 'Langfuse 观测', icon: <Gauge className="size-4" /> },
   {
-    key: 'appearance',
-    label: '常规与品牌',
-    icon: <Palette className="size-4" />,
-  },
-  {
     key: 'claude',
     label: '模型配置',
     icon: <ShieldCheck className="size-4" />,
@@ -82,11 +76,6 @@ const systemItems: NavItem[] = [
     label: '宿主机集成',
     icon: <ServerCog className="size-4" />,
   },
-  {
-    key: 'billing',
-    label: '计费管理',
-    icon: <CreditCard className="size-4" />,
-  },
 ];
 
 const managementItems: NavItem[] = [
@@ -96,7 +85,7 @@ const managementItems: NavItem[] = [
     icon: <UserPlus className="size-4" />,
   },
   { key: 'users', label: '用户与访问', icon: <UserCog className="size-4" /> },
-  { key: 'monitor', label: '运行状态', icon: <Gauge className="size-4" /> },
+  { key: 'suggestions', label: '用户建议', icon: <Heart className="size-4" /> },
 ];
 
 const aboutItem: NavItem = {
@@ -109,8 +98,6 @@ interface SettingsNavProps {
   activeTab?: SettingsTab;
   onTabChange: (tab: SettingsTab) => void;
   canManageSystemConfig: boolean;
-  canManageBilling: boolean;
-  canManageUsers: boolean;
   isAdmin: boolean;
   mustChangePassword: boolean;
   open?: boolean;
@@ -124,8 +111,6 @@ export function SettingsNav({
   activeTab,
   onTabChange,
   canManageSystemConfig,
-  canManageBilling,
-  canManageUsers,
   isAdmin,
   mustChangePassword,
   open,
@@ -135,16 +120,12 @@ export function SettingsNav({
   drawerActions,
 }: SettingsNavProps) {
   const system = systemItems.filter((item) => {
-    if (item.key === 'billing') return canManageBilling;
     if (item.key === 'main-agent' || item.key === 'host-integration' || item.key === 'observability') {
       return isAdmin;
     }
     return canManageSystemConfig;
   });
-  const management = managementItems.filter((item) => {
-    if (item.key === 'users') return canManageUsers;
-    return canManageSystemConfig;
-  });
+  const management = managementItems.filter(() => isAdmin);
   const sections = [
     { label: '账户设置', items: accountItems },
     ...(system.length ? [{ label: '高级设置', items: system }] : []),

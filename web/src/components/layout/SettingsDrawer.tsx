@@ -56,14 +56,6 @@ export function SettingsDrawerProvider({ children }: { children: ReactNode }) {
           canManageSystemConfig={
             hasPermission('manage_system_config') && !mustChangePassword
           }
-          canManageBilling={
-            hasPermission('manage_billing') && !mustChangePassword
-          }
-          canManageUsers={
-            hasPermission('manage_users') ||
-            hasPermission('manage_invites') ||
-            hasPermission('view_audit_log')
-          }
           isAdmin={user?.role === 'admin'}
           mustChangePassword={mustChangePassword}
           open={open}

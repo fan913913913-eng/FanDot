@@ -5,9 +5,9 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ColorPicker } from '@/components/common/ColorPicker';
 import { EmojiAvatar } from '@/components/common/EmojiAvatar';
-import { EmojiPicker } from '@/components/common/EmojiPicker';
+import { PresetAvatarPicker } from '@/components/agents/QuickBotDialog';
+import { presetAvatarFile } from '../../utils/preset-avatars';
 import { useAuthStore } from '../../stores/auth';
 import { usernameInputProps } from '../../utils/identity-input';
 import { SettingsCard as Section } from './SettingsCard';
@@ -17,36 +17,56 @@ export function ProfileSection() {
   const { user: currentUser, updateProfile, uploadAvatar } = useAuthStore();
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [avatarEmoji, setAvatarEmoji] = useState<string | null>(null);
-  const [avatarColor, setAvatarColor] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(
+    null,
+  );
+  const [pendingAvatarPreview, setPendingAvatarPreview] = useState<
+    string | null
+  >(null);
+  const [presetAvatarUrl, setPresetAvatarUrl] = useState<string | null>(null);
+  const [pendingAvatarReset, setPendingAvatarReset] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  const clearPendingAvatar = () => {
+    setPendingAvatarFile(null);
+    setPendingAvatarPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  };
 
   useEffect(() => {
     setUsername(currentUser?.username || '');
     setDisplayName(currentUser?.display_name || '');
-    setAvatarEmoji(currentUser?.avatar_emoji ?? null);
-    setAvatarColor(currentUser?.avatar_color ?? null);
     setAvatarUrl(currentUser?.avatar_url ?? null);
   }, [
     currentUser?.username,
     currentUser?.display_name,
-    currentUser?.avatar_emoji,
-    currentUser?.avatar_color,
     currentUser?.avatar_url,
   ]);
 
   const handleSave = async () => {
     setSaving(true);
     try {
+      let nextAvatarUrl = avatarUrl;
+      if (pendingAvatarReset) {
+        nextAvatarUrl = null;
+      } else if (pendingAvatarFile || presetAvatarUrl) {
+        const file =
+          pendingAvatarFile ?? (await presetAvatarFile(presetAvatarUrl!));
+        nextAvatarUrl = await uploadAvatar(file, 'user');
+      }
       await updateProfile({
         username: username.trim(),
         display_name: displayName.trim(),
-        avatar_emoji: avatarEmoji,
-        avatar_color: avatarColor,
+        avatar_url: nextAvatarUrl,
       });
+      setAvatarUrl(nextAvatarUrl);
+      clearPendingAvatar();
+      setPresetAvatarUrl(null);
+      setPendingAvatarReset(false);
       toast.success('个人资料已更新');
     } catch (error) {
       toast.error(getErrorMessage(error, '更新个人资料失败'));
@@ -55,9 +75,7 @@ export function ProfileSection() {
     }
   };
 
-  const handleAvatarUpload = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
+  const handleAvatarUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     event.target.value = '';
@@ -75,25 +93,26 @@ export function ProfileSection() {
       return;
     }
 
-    setUploading(true);
-    try {
-      setAvatarUrl(await uploadAvatar(file, 'user'));
-      toast.success('头像已上传');
-    } catch (error) {
-      toast.error(getErrorMessage(error, '上传头像失败'));
-    } finally {
-      setUploading(false);
-    }
+    const nextUrl = URL.createObjectURL(file);
+    setPendingAvatarFile(file);
+    setPendingAvatarPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return nextUrl;
+    });
+    setPresetAvatarUrl(null);
+    setPendingAvatarReset(false);
   };
 
-  const handleRemoveAvatar = async () => {
-    try {
-      await updateProfile({ avatar_url: null });
-      setAvatarUrl(null);
-      toast.success('头像已移除');
-    } catch (error) {
-      toast.error(getErrorMessage(error, '移除头像失败'));
-    }
+  const handlePresetAvatar = (url: string | null) => {
+    setPresetAvatarUrl(url);
+    clearPendingAvatar();
+    setPendingAvatarReset(false);
+  };
+
+  const handleRemoveAvatar = () => {
+    clearPendingAvatar();
+    setPresetAvatarUrl(null);
+    setPendingAvatarReset((prev) => !prev);
   };
 
   return (
@@ -105,9 +124,13 @@ export function ProfileSection() {
       >
         <div className="flex items-center gap-4">
           <EmojiAvatar
-            imageUrl={avatarUrl}
-            emoji={avatarEmoji}
-            color={avatarColor}
+            imageUrl={
+              pendingAvatarPreview ||
+              presetAvatarUrl ||
+              (pendingAvatarReset ? null : avatarUrl)
+            }
+            emoji={currentUser?.avatar_emoji}
+            color={currentUser?.avatar_color}
             fallbackChar={displayName || username}
             size="lg"
           />
@@ -168,52 +191,39 @@ export function ProfileSection() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={uploading}
+                disabled={saving}
                 onClick={() => avatarInputRef.current?.click()}
               >
-                {uploading ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Upload className="size-3.5" />
-                )}
-                上传图片
+                <Upload className="size-3.5" />
+                {pendingAvatarPreview ? '更换图片' : '上传图片'}
               </Button>
-              {avatarUrl && (
+              {(pendingAvatarPreview || presetAvatarUrl || avatarUrl) && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
+                  disabled={saving}
                   onClick={handleRemoveAvatar}
                 >
                   <Trash2 className="size-3.5" />
-                  移除图片
+                  {pendingAvatarReset ? '撤销移除' : '移除图片'}
                 </Button>
               )}
             </div>
             <p className="mt-1 text-[11px] text-muted-foreground">
-              jpg、png、gif 或 webp，最大 3MB；图片优先于 Emoji 显示。
+              jpg、png、gif 或 webp，最大 3MB；点「保存个人资料」后才会生效。
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <Label className="mb-1.5 text-[11px] text-muted-foreground">
-                Emoji
-              </Label>
-              <EmojiPicker
-                value={avatarEmoji ?? undefined}
-                onChange={setAvatarEmoji}
-              />
-            </div>
-            <div>
-              <Label className="mb-1.5 text-[11px] text-muted-foreground">
-                背景色
-              </Label>
-              <ColorPicker
-                value={avatarColor ?? undefined}
-                onChange={setAvatarColor}
-              />
-            </div>
+          <div className="space-y-2">
+            <p className="text-[11px] text-muted-foreground">
+              或者从这些头像里直接选一个
+            </p>
+            <PresetAvatarPicker
+              selected={presetAvatarUrl}
+              disabled={saving}
+              onSelect={handlePresetAvatar}
+            />
           </div>
         </div>
 

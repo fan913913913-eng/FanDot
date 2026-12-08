@@ -489,3 +489,20 @@ export const useAgentProfilesStore = create<AgentProfilesState>((set, get) => ({
     }
   },
 }));
+
+let lastProfileOwnerId: string | null = useAuthStore.getState().user?.id ?? null;
+useAuthStore.subscribe((state) => {
+  const nextUserId = state.user?.id ?? null;
+  if (nextUserId === lastProfileOwnerId) return;
+  lastProfileOwnerId = nextUserId;
+  useAgentProfilesStore.setState({
+    profiles: [],
+    governanceByProfile: {},
+    governanceLoading: {},
+    governanceErrors: {},
+    promptVersionsByProfile: {},
+    loading: false,
+    profilesError: null,
+    error: null,
+  });
+});

@@ -9,6 +9,28 @@ export const WORKSPACE_MEMORY_KINDS = [
 
 export type WorkspaceMemoryKind = (typeof WORKSPACE_MEMORY_KINDS)[number];
 
+export const WORKSPACE_MEMORY_STATUSES = [
+  'active',
+  'conflicted',
+  'superseded',
+  'deleted',
+] as const;
+
+export type WorkspaceMemoryStatus = (typeof WORKSPACE_MEMORY_STATUSES)[number];
+
+export const STATUS_META: Record<
+  WorkspaceMemoryStatus,
+  { label: string; emptyHint: string }
+> = {
+  active: { label: '生效中', emptyHint: '当前工作区还没有生效中的记忆' },
+  conflicted: {
+    label: '冲突待处理',
+    emptyHint: '当前没有语义冲突待裁决的记忆',
+  },
+  superseded: { label: '已取代', emptyHint: '当前没有被新记忆取代的旧条目' },
+  deleted: { label: '已忘记', emptyHint: '当前没有已忘记的记忆记录' },
+};
+
 export interface WorkspaceSummary {
   jid: string;
   folder: string;
@@ -77,13 +99,29 @@ export interface WorkspaceMemoryVersion {
 export interface WorkspaceMemoryCollection {
   storeRevision: number;
   items: WorkspaceMemoryItem[];
+  statusCounts?: Record<string, number>;
   nextCursor: string | null;
+}
+
+export interface MemoryConflictReport {
+  relation: 'unrelated' | 'duplicate' | 'supersede' | 'conflict';
+  target: {
+    id: string;
+    title: string | null;
+    content: string;
+    revision: number;
+    kind: WorkspaceMemoryKind;
+  } | null;
+  reason: string | null;
+  judgedBy: 'none' | 'llm' | 'rule';
 }
 
 export interface WorkspaceMemoryItemResult {
   storeRevision: number;
   item: WorkspaceMemoryItem;
   replayed?: boolean;
+  conflictReport?: MemoryConflictReport;
+  supersededItem?: WorkspaceMemoryItem;
 }
 
 export interface WorkspaceMemorySearchResult {
@@ -146,6 +184,13 @@ export function memoryVersionsPath(
   itemId: string,
 ): string {
   return `${memoryItemPath(workspaceJid, itemId)}/versions`;
+}
+
+export function memoryResolvePath(
+  workspaceJid: string,
+  itemId: string,
+): string {
+  return `${memoryItemPath(workspaceJid, itemId)}/resolve`;
 }
 
 export function revisionConflictFrom(error: unknown): RevisionConflict | null {

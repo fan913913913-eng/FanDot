@@ -103,20 +103,6 @@ export function SystemInfo({ status }: SystemInfoProps) {
                   />
                 </span>
               </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">容器</span>
-                <span className="text-foreground font-medium font-mono text-xs flex items-center">
-                  {versions?.container
-                    ? extractVersion(versions.container) || versions.container
-                    : '未构建'}
-                  {versions?.container && (
-                    <VersionBadge
-                      current={versions.container}
-                      latest={versions?.latest}
-                    />
-                  )}
-                </span>
-              </div>
             </>
           )}
 

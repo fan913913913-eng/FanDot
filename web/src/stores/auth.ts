@@ -51,6 +51,73 @@ export interface SetupStatus {
   providerSetupSkipped: boolean;
 }
 
+export interface GuestCredentials {
+  username: string;
+  password: string;
+}
+
+const GUEST_CREDENTIALS_KEY = 'fandot.guest_credentials.v1';
+const GUEST_MANUAL_LOGOUT_KEY = 'fandot.guest_manual_logout';
+
+export function loadGuestCredentials(): GuestCredentials | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(GUEST_CREDENTIALS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<GuestCredentials>;
+    if (
+      typeof parsed.username === 'string' &&
+      parsed.username.trim() &&
+      typeof parsed.password === 'string' &&
+      parsed.password.length >= 8
+    ) {
+      return {
+        username: parsed.username.trim(),
+        password: parsed.password,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveGuestCredentials(creds: GuestCredentials): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(GUEST_CREDENTIALS_KEY, JSON.stringify(creds));
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+export function clearGuestCredentials(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(GUEST_CREDENTIALS_KEY);
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+export function hasManualGuestLogout(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return sessionStorage.getItem(GUEST_MANUAL_LOGOUT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function clearManualGuestLogout(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.removeItem(GUEST_MANUAL_LOGOUT_KEY);
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 interface AuthState {
   authenticated: boolean;
   user: UserPublic | null;
@@ -59,6 +126,9 @@ interface AuthState {
   initialized: boolean | null; // null = not checked yet
   checking: boolean;
   login: (username: string, password: string) => Promise<void>;
+  guestLogin: (
+    credentials?: GuestCredentials,
+  ) => Promise<GuestCredentials>;
   register: (data: {
     username: string;
     password: string;
@@ -122,6 +192,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       setupStatus?: SetupStatus;
       appearance?: AppearanceConfig;
     }>('/api/auth/login', { username, password });
+    clearManualGuestLogout();
     discardStaleAuthPrewarm();
     set({
       authenticated: true,
@@ -132,6 +203,28 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
+  guestLogin: async (credentials) => {
+    useUsageStore.getState().reset();
+    await clearMessageSnapshotCache();
+    const data = await api.post<{
+      success: boolean;
+      user: UserPublic;
+      appearance?: AppearanceConfig;
+      credentials: GuestCredentials;
+    }>('/api/auth/guest', credentials ?? {});
+    saveGuestCredentials(data.credentials);
+    clearManualGuestLogout();
+    discardStaleAuthPrewarm();
+    set({
+      authenticated: true,
+      user: data.user,
+      setupStatus: null,
+      appearance: data.appearance ?? null,
+      initialized: true,
+    });
+    return data.credentials;
+  },
+
   register: async (payload) => {
     // Same rationale as login: clear user-scoped message snapshots.
     useUsageStore.getState().reset();
@@ -140,6 +233,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       '/api/auth/register',
       payload,
     );
+    clearManualGuestLogout();
     discardStaleAuthPrewarm();
     set({
       authenticated: true,
@@ -151,6 +245,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     await api.post('/api/auth/logout');
+    try {
+      sessionStorage.setItem(GUEST_MANUAL_LOGOUT_KEY, '1');
+    } catch {
+      /* ignore storage errors */
+    }
     // Clear AFTER server-side session invalidation so the next user on this
     // device cannot see this user's message snapshots.
     useUsageStore.getState().reset();

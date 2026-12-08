@@ -1,4 +1,5 @@
 import { groupSessionOrigin } from '../bot-groups/discussion-store.js';
+import { handoffForProductSession } from '../bot-groups/handoff-store.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import crypto from 'crypto';
@@ -57,6 +58,7 @@ import {
 } from '../capability-lock.js';
 import { selectNewProductRuntime } from '../personal-agent/product-model.js';
 import { getProductRuntimeService } from '../personal-agent/product-runtime.js';
+import { canExecuteOnHost } from '../host-execution-policy.js';
 import { codingMcp } from '../personal-agent/coding-mcp-service.js';
 import { mainComputerSession } from '../personal-agent/main-computer-session.js';
 import {
@@ -442,7 +444,15 @@ router.get('/:jid/agents', authMiddleware, async (c) => {
     return c.json({ error: 'Forbidden' }, 403);
   }
 
-  const agents = listAgentsByJid(jid).filter((a) => a.source_kind !== 'computer_main' && !groupSessionOrigin(a.id));
+  const isInternalGroupSession = (a: { id: string; name?: string | null }) =>
+    Boolean(
+      groupSessionOrigin(a.id) ||
+        handoffForProductSession(a.id) ||
+        a.name?.endsWith(' · 群委托'),
+    );
+  const agents = listAgentsByJid(jid).filter(
+    (a) => a.source_kind !== 'computer_main' && !isInternalGroupSession(a),
+  );
   const virtualChatJids = agents
     .filter((a) => a.kind === 'conversation')
     .map((a) => `${jid}#agent:${a.id}`);
@@ -510,7 +520,12 @@ router.get('/:jid/sessions', authMiddleware, async (c) => {
   }
 
   const agents = listAgentsByJid(jid).filter(
-    (a) => a.kind === 'conversation' && a.source_kind !== 'computer_main' && !groupSessionOrigin(a.id),
+    (a) =>
+      a.kind === 'conversation' &&
+      a.source_kind !== 'computer_main' &&
+      !groupSessionOrigin(a.id) &&
+      !handoffForProductSession(a.id) &&
+      !a.name?.endsWith(' · 群委托'),
   );
   const virtualChatJids = agents.map((a) => `${jid}#agent:${a.id}`);
   const latestByChatJid = getLatestMessagePreviewPerChat(virtualChatJids);
@@ -870,6 +885,7 @@ function feedbackScope(
     runtime.owner_user_id !== user.id ||
     runtime.workspace_jid !== jid ||
     groupSessionOrigin(sessionId) ||
+    handoffForProductSession(sessionId) ||
     !message ||
     message.is_from_me !== 1
   )
@@ -965,12 +981,7 @@ router.get('/:jid/sessions/:sessionId/runtime', authMiddleware, async (c) => {
     return c.json({ error: 'Session not found' }, 404);
   if (runtime.runtime_kind !== 'pi-durable') return c.json({ runtime });
   const currentUser = getUserById(user.id);
-  if (
-    currentUser?.role !== 'admin' ||
-    currentUser.status !== 'active' ||
-    currentUser.deleted_at ||
-    group.executionMode !== 'host'
-  )
+  if (!canExecuteOnHost(currentUser) || group.executionMode !== 'host')
     return c.json({ error: 'Session not found' }, 404);
   try {
     return c.json(await getProductRuntimeService().snapshot(id, user.id));

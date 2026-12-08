@@ -1714,6 +1714,42 @@ export function listWorkspaceMemoryItems(input: {
   return { store, items: rows.map(mapItem) };
 }
 
+export function countWorkspaceMemoryByStatus(workspaceJid: string): Record<
+  WorkspaceMemoryStatus,
+  number
+> {
+  const store = requireStore(workspaceJid);
+  const rows = requireDatabase()
+    .prepare(
+      `SELECT i.status, COUNT(*) AS count
+       FROM workspace_memory_items i
+       WHERE i.store_id = ?
+         AND (i.canonical_key IS NULL OR i.canonical_key <> ?)
+         AND NOT EXISTS (
+           SELECT 1 FROM workspace_memory_platform_items mpi
+           WHERE mpi.item_id = i.id
+         )
+       GROUP BY i.status`,
+    )
+    .all(store.id, MINICLAW_OWNER_PREFERRED_ADDRESS_CANONICAL_KEY) as Array<{
+    status: WorkspaceMemoryStatus;
+    count: number;
+  }>;
+  const counts: Record<WorkspaceMemoryStatus, number> = {
+    active: 0,
+    proposed: 0,
+    conflicted: 0,
+    superseded: 0,
+    deleted: 0,
+  };
+  for (const row of rows) {
+    if (row.status in counts) {
+      counts[row.status] = Number(row.count);
+    }
+  }
+  return counts;
+}
+
 export function listRecallableWorkspaceMemoryItems(input: {
   workspaceJid: string;
   kind?: WorkspaceMemoryKind;

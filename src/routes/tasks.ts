@@ -55,7 +55,9 @@ import { listOwnerAttention } from '../personal-agent/product-runtime-store.js';
 const tasksRoutes = new Hono<{ Variables: Variables }>();
 
 function canViewTask(task: ScheduledTask, authUser: AuthUser): boolean {
-  if (task.execution_mode === 'host' && authUser.role !== 'admin') return false;
+  if (task.execution_mode === 'host' && !hasHostExecutionPermission(authUser)) {
+    return false;
+  }
   const group = getRegisteredGroup(task.chat_jid);
   if (!group) return authUser.role === 'admin';
   return (
@@ -497,9 +499,12 @@ tasksRoutes.patch('/:id', authMiddleware, async (c) => {
     return c.json({ error: '只有管理员可以创建或修改脚本类型任务' }, 403);
   }
 
-  // Only admin can set execution_mode to 'host'
-  if (validation.data.execution_mode === 'host' && authUser.role !== 'admin') {
-    return c.json({ error: '只有管理员可以设置宿主机执行模式' }, 403);
+  // Require host execution permission to set execution_mode to 'host'
+  if (
+    validation.data.execution_mode === 'host' &&
+    !hasHostExecutionPermission(authUser)
+  ) {
+    return c.json({ error: '当前账号无宿主机执行权限' }, 403);
   }
 
   // Validate chat_jid if being changed

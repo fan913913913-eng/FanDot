@@ -39,9 +39,11 @@ export function resolveAgentSdkEffort(
   policy: AgentProfileRuntimePolicy | undefined,
 ): SdkAgentEffort | undefined {
   const effort = policy?.reasoning?.effort;
-  return typeof effort === 'string' && SDK_AGENT_EFFORT_LEVEL_SET.has(effort)
-    ? (effort as SdkAgentEffort)
-    : undefined;
+  if (effort === 'off') return 'off';
+  if (typeof effort === 'string' && SDK_AGENT_EFFORT_LEVEL_SET.has(effort)) {
+    return 'low';
+  }
+  return undefined;
 }
 
 /** Remove the Provider-level effort only when an Agent has an explicit value. */

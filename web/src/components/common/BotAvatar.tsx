@@ -27,11 +27,11 @@ export interface BotAvatarProps {
   color?: string | null;
   shape?: string | null;
   state?: BotAvatarState;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xxl' | 'xl';
   className?: string;
   decorative?: boolean;
 }
-const sizes = { xs: 20, sm: 24, md: 32, lg: 40, xl: 112 };
+const sizes = { xs: 20, sm: 24, md: 32, lg: 40, xxl: 72, xl: 112 };
 const shapes = [
   'M32 5C47 3 58 15 59 30C61 45 49 58 33 59C17 61 5 49 5 33C3 18 16 6 32 5Z',
   'M31 5C46 4 59 18 58 33C57 48 46 59 30 58C14 57 4 47 6 31C7 15 16 6 31 5Z',
@@ -110,8 +110,8 @@ export function BotAvatar({
     <EmojiAvatar
       emoji={emoji}
       color={color}
-      size={size === 'xs' ? 'sm' : size === 'xl' ? 'lg' : size}
-      className="!h-full !w-full"
+      size={size === 'xs' ? 'sm' : size === 'xl' || size === 'xxl' ? 'lg' : size}
+      className={cn('!h-full !w-full', size === 'xxl' && '!text-3xl')}
     />
   ) : (
     generated

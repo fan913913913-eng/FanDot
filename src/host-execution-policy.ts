@@ -19,7 +19,7 @@ export function canExecuteOnHost(
   owner: (Pick<User, 'role' | 'status'> & { id?: string }) | null | undefined,
 ): boolean {
   return (
-    owner?.role === 'admin' &&
+    (owner?.role === 'admin' || owner?.role === 'member') &&
     owner.status === 'active' &&
     (!owner.id || !revokingHostPrivilegeUserIds.has(owner.id))
   );

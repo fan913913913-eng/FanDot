@@ -277,7 +277,7 @@ export function SetupProvidersPage() {
         <div className="text-center">
           <p className="text-xs font-semibold text-primary tracking-wider mb-2">STEP 2 / 2</p>
           <h1 className="text-2xl font-bold text-foreground mb-2">系统接入初始化</h1>
-          <p className="text-sm text-muted-foreground">此页面保存的是系统全局默认配置。你也可以先跳过，稍后在设置中完成。</p>
+          <p className="text-sm text-muted-foreground">此页面保存的是系统全局默认配置。您也可以先跳过，稍后在设置中完成。</p>
         </div>
 
         {error && (
@@ -292,7 +292,7 @@ export function SetupProvidersPage() {
             <Link2 className="w-4 h-4 text-primary" />
             <h2 className="text-base font-semibold text-foreground">飞书配置（可选）</h2>
           </div>
-          <p className="text-xs text-muted-foreground mb-3">首装不预填任何默认值，全部由你手动输入。</p>
+          <p className="text-xs text-muted-foreground mb-3">首装不预填任何默认值，全部由您手动输入。</p>
           <div className="grid md:grid-cols-2 gap-3">
             <div>
               <label className="block text-sm font-medium text-foreground mb-1">App ID</label>

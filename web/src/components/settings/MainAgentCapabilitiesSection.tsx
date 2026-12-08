@@ -32,16 +32,16 @@ import {
 type CapabilityMode = 'inherit' | 'custom' | 'disabled';
 
 const AGENT_EFFORT_OPTIONS: Array<{
-  value: AgentEffortLevel;
+  value: 'off' | 'low';
   label: string;
 }> = [
-  { value: 'inherit', label: '跟随模型配置' },
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'xhigh', label: 'XHigh' },
-  { value: 'max', label: 'Max' },
+  { value: 'off', label: '思考关' },
+  { value: 'low', label: '思考开' },
 ];
+
+function toBinaryEffort(value?: AgentEffortLevel | null): 'off' | 'low' {
+  return value && value !== 'off' && value !== 'inherit' ? 'low' : 'off';
+}
 
 export function MainAgentCapabilitiesSection() {
   const profiles = useAgentProfilesStore((state) => state.profiles);
@@ -77,7 +77,7 @@ export function MainAgentCapabilitiesSection() {
   const [mcpMode, setMcpMode] = useState<CapabilityMode>('inherit');
   const [mcpIds, setMcpIds] = useState<string[]>([]);
   const [modelConfigId, setModelConfigId] = useState('inherit');
-  const [effort, setEffort] = useState<AgentEffortLevel>('inherit');
+  const [effort, setEffort] = useState<'off' | 'low'>('off');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -94,7 +94,7 @@ export function MainAgentCapabilitiesSection() {
     setMcpMode(profile.runtime_policy.mcp.mode);
     setMcpIds(normalizeMcpPolicyReferences(profile.runtime_policy.mcp.ids));
     setModelConfigId(profile.model_config_id ?? 'inherit');
-    setEffort(profile.runtime_policy.reasoning?.effort ?? 'inherit');
+    setEffort(toBinaryEffort(profile.runtime_policy.reasoning?.effort));
   }, [profile?.id, profile?.updated_at]);
 
   useEffect(() => {
@@ -170,7 +170,7 @@ export function MainAgentCapabilitiesSection() {
     !!profile &&
     ((modelConfigId === 'inherit' ? null : modelConfigId) !==
       profile.model_config_id ||
-      effort !== (profile.runtime_policy.reasoning?.effort ?? 'inherit') ||
+      effort !== toBinaryEffort(profile.runtime_policy.reasoning?.effort) ||
       skillsMode !== profile.runtime_policy.skills.mode ||
       JSON.stringify(skillIds) !==
         JSON.stringify(profile.runtime_policy.skills.ids) ||
@@ -226,7 +226,7 @@ export function MainAgentCapabilitiesSection() {
         } satisfies Partial<AgentProfileRuntimePolicy>,
       });
       await loadProfiles();
-      toast.success('主 FanDot 模型、推理档位与能力已保存');
+      toast.success('主 FanDot 模型与能力已保存');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '保存能力失败');
     } finally {
@@ -290,14 +290,14 @@ export function MainAgentCapabilitiesSection() {
 
       <div className="max-w-xl space-y-2">
         <label className="text-xs font-medium text-muted-foreground">
-          推理努力档位
+          思考模式
         </label>
         <Select
           value={effort}
-          onValueChange={(next) => setEffort(next as AgentEffortLevel)}
+          onValueChange={(next) => setEffort(next === 'low' ? 'low' : 'off')}
         >
-          <SelectTrigger aria-label="主 FanDot 推理努力档位">
-            <SelectValue placeholder="选择推理努力档位" />
+          <SelectTrigger aria-label="主 FanDot 思考模式">
+            <SelectValue placeholder="选择思考模式" />
           </SelectTrigger>
           <SelectContent>
             {AGENT_EFFORT_OPTIONS.map((option) => (
@@ -308,8 +308,7 @@ export function MainAgentCapabilitiesSection() {
           </SelectContent>
         </Select>
         <p className="text-[11px] leading-5 text-muted-foreground">
-          跟随模型配置时保留 Provider 环境或 SDK
-          默认值；显式档位会覆盖该默认值。
+          开启后米饭会在回复前进行思考；关闭则直接回复，响应更快。
         </p>
       </div>
 

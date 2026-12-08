@@ -9,16 +9,28 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   error: Error | null;
+  reloadingForUpdate: boolean;
+}
+
+function isChunkLoadError(error: Error | null): boolean {
+  const msg = error?.message || '';
+  return (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('Unable to preload CSS') ||
+    msg.includes('Loading chunk') ||
+    error?.name === 'ChunkLoadError'
+  );
 }
 
 export class ErrorBoundary extends Component<
   ErrorBoundaryProps,
   ErrorBoundaryState
 > {
-  state: ErrorBoundaryState = { error: null };
+  state: ErrorBoundaryState = { error: null, reloadingForUpdate: false };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { error };
+    return { error, reloadingForUpdate: isChunkLoadError(error) };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -27,6 +39,21 @@ export class ErrorBoundary extends Component<
       error,
       info.componentStack,
     );
+    if (isChunkLoadError(error) && typeof window !== 'undefined') {
+      try {
+        const key = 'fandot.chunk_reload_at';
+        const last = Number(sessionStorage.getItem(key) || '0');
+        if (Date.now() - last > 10_000) {
+          sessionStorage.setItem(key, String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      } catch {
+        window.location.reload();
+        return;
+      }
+      this.setState({ reloadingForUpdate: false });
+    }
     this.props.onError?.(error, info);
   }
 
@@ -39,11 +66,21 @@ export class ErrorBoundary extends Component<
     }
   }
 
-  reset = () => this.setState({ error: null });
+  reset = () => this.setState({ error: null, reloadingForUpdate: false });
 
   render() {
-    const { error } = this.state;
+    const { error, reloadingForUpdate } = this.state;
     if (!error) return this.props.children;
+    if (reloadingForUpdate) {
+      return (
+        <div
+          role="status"
+          className="my-6 flex items-center justify-center text-sm text-muted-foreground"
+        >
+          页面已更新，正在为你重新加载…
+        </div>
+      );
+    }
     if (this.props.fallback) return this.props.fallback(error, this.reset);
     return (
       <div

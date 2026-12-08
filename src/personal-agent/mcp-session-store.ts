@@ -155,7 +155,7 @@ function scope(sessionId: string, ownerId: string) {
 function candidates(sessionId: string, ownerId: string) {
   const context = scope(sessionId, ownerId);
   const layers = loadPiManagedMcpLayers(ownerId, {
-    allowAdminOnlySystemMcp: getUserById(ownerId)?.role === 'admin',
+    allowAdminOnlySystemMcp: canExecuteOnHost(getUserById(ownerId)),
   });
   const resolved = resolveManagedMcpPolicy(
     layers,

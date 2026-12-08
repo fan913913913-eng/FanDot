@@ -533,16 +533,13 @@ export function CreateTaskForm({
                   </SelectTrigger>
                   <SelectContent className={MODAL_SELECT_CONTENT_CLASS}>
                     <SelectItem value="host">宿主机</SelectItem>
-                    {!isScript && !adminHostOnlyMode && (
-                      <SelectItem value="container">Docker 容器</SelectItem>
-                    )}
                   </SelectContent>
                 </Select>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {adminHostOnlyMode
                     ? '管理员纯宿主机模式已开启，任务固定在宿主机执行。'
                     : isScript
-                      ? '脚本固定使用宿主机模式；Docker 容器脚本不会被执行。'
+                      ? '脚本固定使用宿主机模式。'
                       : executionModeExplicit
                         ? '已手动指定执行模式，不再跟随源工作区'
                         : '默认继承源工作区的执行模式，选择后将锁定不再自动同步'}

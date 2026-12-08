@@ -98,9 +98,7 @@ export function advancedNavItems(
 ) {
   return [
     ...filterNavItems(billingEnabled, goalsEnabled).filter((item) =>
-      ['/agent-profiles', '/capabilities', '/usage', '/billing'].includes(
-        item.path,
-      ),
+      ['/agent-profiles', '/capabilities', '/billing'].includes(item.path),
     ),
     { path: '/memory', icon: Brain, label: '记忆' },
     ...(goalsEnabled

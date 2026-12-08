@@ -23,48 +23,37 @@ describe('frontend workspace interaction mode contract', () => {
     expect(normalizeInteractionMode('persona')).toBe('proactive');
   });
 
-  test('sends the selected mode on create and PATCHes workspace changes', () => {
+  test('creates workspaces in Assistant mode without exposing a mode picker', () => {
     const store = read('web/src/stores/chat.ts');
     const createDialog = read(
       'web/src/components/chat/CreateContainerDialog.tsx',
     );
 
     expect(store).toContain('body.interaction_mode = normalizeInteractionMode');
-    expect(store).toContain('updateInteractionMode: async');
-    expect(store).toContain('{ interaction_mode: interactionMode }');
-    expect(createDialog).toContain("useState<InteractionMode>('assistant')");
-    expect(createDialog).toContain(
-      'options.interaction_mode = interactionMode',
-    );
-    expect(createDialog).toContain('Assistant 模式');
-    expect(createDialog).toContain('主动模式');
+    expect(createDialog).not.toContain('interaction_mode');
+    expect(createDialog).not.toContain('主动模式');
+    expect(
+      fs.existsSync(
+        path.join(root, 'web/src/components/chat/InteractionModeSelector.tsx'),
+      ),
+    ).toBe(false);
+    expect(
+      fs.existsSync(
+        path.join(
+          root,
+          'web/src/components/chat/WorkspaceInteractionModeDialog.tsx',
+        ),
+      ),
+    ).toBe(false);
   });
 
-  test('exposes mode and safe runtime restart semantics in workspace settings', () => {
+  test('keeps proactive mode out of the workspace UI', () => {
     const chatView = read('web/src/components/chat/ChatView.tsx');
-    const settingsDialog = read(
-      'web/src/components/chat/WorkspaceInteractionModeDialog.tsx',
-    );
-    const selector = read(
-      'web/src/components/chat/InteractionModeSelector.tsx',
-    );
+    const messageList = read('web/src/components/chat/MessageList.tsx');
 
-    expect(chatView).toContain('<WorkspaceInteractionModeDialog');
-    expect(chatView).toContain('工作区设置');
-    expect(chatView).toContain("'主动' : 'Assistant'");
-    expect(settingsDialog).toContain(
-      '同一模式会应用到该工作区的 Web、飞书和所有已绑定渠道',
-    );
-    expect(settingsDialog).toContain('切换会安全重启该工作区的智能体');
-    expect(settingsDialog).toContain('身份、Skills、记忆与渠道绑定保持不变');
-    expect(settingsDialog).toContain('后续消息按新模式处理');
-    expect(settingsDialog).toContain("saving ? '正在保存…' : '保存更改'");
-    expect(settingsDialog).toContain('aria-busy={saving}');
-    expect(selector).toContain('Assistant 模式（推荐）');
-    expect(selector).toContain('主动模式');
-    expect(selector).toContain('一轮可以发送多条');
-    expect(selector).toContain('身份与语气仍由智能体配置决定');
-    expect(selector).toContain('CircleCheck');
+    expect(chatView).not.toContain('主动');
+    expect(chatView).not.toContain('<WorkspaceInteractionModeDialog');
+    expect(messageList).not.toContain('主动');
   });
 
   test('never presents uncommitted partial text in proactive mode', () => {

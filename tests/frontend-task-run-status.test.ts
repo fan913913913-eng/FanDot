@@ -62,7 +62,7 @@ describe('task run status contract', () => {
     expect(page).toContain('永久删除');
     expect(store).toContain("'/api/tasks/purge'");
     const createForm = read('web/src/components/tasks/CreateTaskForm.tsx');
-    expect(createForm).toContain('Docker 容器脚本不会被执行');
+    expect(createForm).toContain('脚本固定使用宿主机模式。');
     expect(createForm).toContain("groups[jid]?.execution_mode === 'host'");
     expect(createForm).toContain('disabled={isScript || adminHostOnlyMode}');
   });

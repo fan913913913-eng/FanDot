@@ -1,11 +1,5 @@
 import { useState } from 'react';
-import {
-  Heart,
-  Code2,
-  Lightbulb,
-  Bug,
-  Sparkles,
-} from 'lucide-react';
+import { Code2, Bug, Sparkles } from 'lucide-react';
 import { BugReportDialog } from '@/components/common/BugReportDialog';
 import { Button } from '@/components/ui/button';
 import { SettingsCard as Section } from './SettingsCard';
@@ -48,29 +42,6 @@ export function AboutSection() {
             报告问题
           </Button>
         </div>
-      </Section>
-
-      <Section
-        icon={Lightbulb}
-        tone="amber"
-        title="核心设计"
-        desc="面向个人与专职小队的长期协同能力"
-      >
-        <p className="text-sm leading-6 text-muted-foreground">
-          FanDot（米饭）以个人 AI 助手与专职 Dot
-          团队为核心，融合持久记忆、跨天目标委托、例行巡检、动作级审批与多角色群聊协作。
-        </p>
-      </Section>
-
-      <Section
-        icon={Heart}
-        tone="rose"
-        title="设计哲学"
-        desc="可信赖的长期个人智能体搭档"
-      >
-        <p className="text-sm leading-6 text-muted-foreground">
-          对话优先、状态可核验、记忆可溯源——让个人智能体真正成为可信赖的长期搭档。
-        </p>
       </Section>
 
       <BugReportDialog

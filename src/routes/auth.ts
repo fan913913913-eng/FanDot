@@ -268,7 +268,7 @@ authRoutes.post('/login', async (c) => {
     });
     return c.json(
       {
-        error: `Too many login attempts. Try again in ${rateCheck.retryAfterSeconds}s`,
+        error: `登录尝试过于频繁，触发安全限流，请约 ${rateCheck.retryAfterSeconds} 秒后再试`,
       },
       429,
     );
@@ -426,7 +426,7 @@ authRoutes.post('/register', async (c) => {
   if (!rateCheck.allowed) {
     return c.json(
       {
-        error: `Too many registration attempts. Try again in ${rateCheck.retryAfterSeconds}s`,
+        error: `当前网络下同时注册人数较多，触发限流保护，请约 ${rateCheck.retryAfterSeconds} 秒后再试`,
       },
       429,
     );
@@ -521,6 +521,142 @@ authRoutes.post('/register', async (c) => {
   const newUser = getUserById(userId)!;
   return new Response(
     JSON.stringify({ success: true, user: toUserPublic(newUser) }),
+    {
+      status: 201,
+      headers: {
+        'Content-Type': 'application/json',
+        'Set-Cookie': setSessionCookie(c, token),
+      },
+    },
+  );
+});
+
+authRoutes.post('/guest', async (c) => {
+  if (getUserCount(true) === 0) {
+    return c.json({ error: '系统尚未初始化，请先完成管理员设置。' }, 403);
+  }
+
+  const ip = getClientIp(c);
+  const ua = c.req.header('user-agent') || null;
+  const {
+    maxLoginAttempts: guestBaseAttempts,
+    loginLockoutMinutes: guestLockoutMin,
+  } = getSystemSettings();
+  const guestLimit = Math.max(guestBaseAttempts * 4, 20);
+  const rateCheck = checkLoginRateLimit(
+    `guest:${ip}`,
+    ip,
+    guestLimit,
+    guestLockoutMin,
+  );
+  if (!rateCheck.allowed) {
+    return c.json(
+      {
+        error: `当前同时体验人数较多，触发限流保护，请约 ${rateCheck.retryAfterSeconds} 秒后再试`,
+      },
+      429,
+    );
+  }
+
+  const body = (await c.req.json().catch(() => ({}))) as {
+    username?: unknown;
+    password?: unknown;
+  };
+  const requestedUsername =
+    typeof body.username === 'string'
+      ? body.username.trim().toLowerCase()
+      : '';
+  const requestedPassword =
+    typeof body.password === 'string' ? body.password : '';
+
+  const genSimplePair = () => {
+    const digits = String(Math.floor(1000 + Math.random() * 9000));
+    const tail = String(Math.floor(10 + Math.random() * 90));
+    return {
+      username: `fan_${digits}`,
+      password: `fan${digits}${tail}`,
+    };
+  };
+
+  let username =
+    requestedUsername && !validateUsername(requestedUsername)
+      ? requestedUsername
+      : genSimplePair().username;
+  const password =
+    requestedPassword && !validatePassword(requestedPassword)
+      ? requestedPassword
+      : genSimplePair().password;
+
+  const passwordHash = await hashPassword(password);
+  const now = new Date().toISOString();
+
+  let createdUserId: string | null = null;
+  let createdRole: 'admin' | 'member' = 'member';
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidateId = generateUserId();
+    const res = registerUserWithoutInvite({
+      id: candidateId,
+      username,
+      password_hash: passwordHash,
+      display_name: `体验用户 ${username.replace(/^fan_/, '')}`,
+      created_at: now,
+      updated_at: now,
+    });
+    if (res.ok) {
+      createdUserId = candidateId;
+      createdRole = res.role;
+      break;
+    }
+    if (res.reason === 'username_taken') {
+      username = genSimplePair().username;
+      continue;
+    }
+    break;
+  }
+
+  if (!createdUserId) {
+    return c.json({ error: '创建游客体验账号失败，请稍后重试' }, 500);
+  }
+
+  logAuthEvent({
+    event_type: 'register_success',
+    username,
+    ip_address: ip,
+    user_agent: ua,
+    details: { role: createdRole, source: 'guest_quick_experience' },
+  });
+  recordLoginAttempt(`guest:${ip}`, ip);
+
+  try {
+    ensureUserHomeGroup(createdUserId, createdRole, username);
+  } catch (err) {
+    logger.warn(
+      { err, userId: createdUserId },
+      'Failed to create home group for guest user',
+    );
+  }
+
+  const token = generateSessionToken();
+  createUserSession({
+    id: token,
+    user_id: createdUserId,
+    ip_address: ip,
+    user_agent: ua,
+    created_at: now,
+    expires_at: sessionExpiresAt(),
+    last_active_at: now,
+  });
+
+  const newUser = getUserById(createdUserId)!;
+  const appearance = getAppearanceConfig();
+  return new Response(
+    JSON.stringify({
+      success: true,
+      user: toUserPublic(newUser),
+      appearance,
+      credentials: { username, password },
+    }),
     {
       status: 201,
       headers: {

@@ -91,10 +91,12 @@ import {
 } from '../session-title.js';
 import {
   createWorkspaceMemory,
+  forgetWorkspaceMemory,
   listWorkspaceMemory,
   searchWorkspaceMemory,
   updateWorkspaceMemory,
 } from '../memory-service.js';
+import { detectMemorySemanticConflict } from '../memory-conflict.js';
 import { getChannelType } from '../im-channel.js';
 import { deliverDurableNotice } from './durable-im-notice.js';
 import { validateAndResolvePath } from '../file-manager.js';
@@ -722,7 +724,7 @@ export class ProductRuntimeService {
             id: `durable-failure:${input.id}`,
             chat_jid: chatJid,
             sender: 'pi-durable',
-            sender_name: 'MiniClaw',
+            sender_name: '米饭',
             content: durableFailureAnswer(failure),
             timestamp,
             is_from_me: true,
@@ -800,6 +802,8 @@ export class ProductRuntimeService {
     const group = getRegisteredGroup(runtime.workspace_jid);
     const user = getUserById(runtime.owner_user_id);
     const groupOrigin = groupSessionOrigin(sessionId);
+    const handoffSession = handoffForProductSession(sessionId);
+    const allowContainerGroup = Boolean(groupOrigin || handoffSession);
     if (!group || !user)
       throw new ProductRuntimeConflict('Host execution permission revoked');
     if (groupOrigin) {
@@ -810,6 +814,9 @@ export class ProductRuntimeService {
         throw new ProductRuntimeConflict('Group Session authority changed');
       // A Group Dot Session is server-owned and may use its owner's ordinary
       // container Workspace. A Host Workspace still requires Host authority.
+      if (group.executionMode === 'host' && !canExecuteOnHost(user))
+        throw new ProductRuntimeConflict('Host execution permission revoked');
+    } else if (handoffSession) {
       if (group.executionMode === 'host' && !canExecuteOnHost(user))
         throw new ProductRuntimeConflict('Host execution permission revoked');
     } else if (group.executionMode !== 'host' || !canExecuteOnHost(user)) {
@@ -823,7 +830,7 @@ export class ProductRuntimeService {
     const model = productModelConfiguration(
       runtime.workspace_jid,
       runtime.provider_id,
-      { allowContainerWorkspace: !!groupOrigin },
+      { allowContainerWorkspace: allowContainerGroup },
     );
     if (model.fingerprint !== runtime.config_fingerprint)
       throw new ProductRuntimeConflict(
@@ -1478,7 +1485,13 @@ export class ProductRuntimeService {
     const saveWorkspaceMemoryTool = defineTool({
       name: 'save_workspace_memory',
       description:
-        'Save or update a persistent long-term Workspace Memory entry (fact, decision, lesson, or open_loop) for this workspace. Always call this when the user asks you to remember rules, preferences, decisions, or habits across sessions. Only pass item_id and expected_revision when updating an existing entry.',
+        'Save, update, or supersede a persistent long-term Workspace Memory entry for this workspace. Always call this when the user asks you to remember or update rules, preferences, decisions, or habits across sessions.\n' +
+        'Kind selection rules (be consistent):\n' +
+        '- decision: personal rules, scheduling constraints, workflow preferences, approval requirements, or any combined schedule+rule statement (e.g. "周四14:00固定组会，面试前留60分钟，对外发送前先让我过目").\n' +
+        '- fact: pure objective background/identity/static attributes without behavioral rules (e.g. "我是小范，在杭州做后端").\n' +
+        '- lesson: retrospective takeaways, pitfalls, or learned best practices.\n' +
+        '- open_loop: unfinished follow-ups or pending confirmations.\n' +
+        'Conflict safety: When the user states a new rule that contradicts an existing memory WITHOUT explicitly naming the old rule to delete/replace, ALWAYS call save_workspace_memory WITHOUT item_id or supersede_item_id so semantic conflict detection catches it and stages it in "冲突待处理" for user confirmation. Only pass item_id or supersede_item_id when the user explicitly asks to edit or replace a specific old entry.',
       parameters: Type.Object({
         kind: Type.Union([
           Type.Literal('fact'),
@@ -1490,6 +1503,20 @@ export class ProductRuntimeService {
         content: Type.String({ minLength: 1, maxLength: 16384 }),
         item_id: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
         expected_revision: Type.Optional(Type.Integer({ minimum: 1 })),
+        supersede_item_id: Type.Optional(
+          Type.String({ minLength: 1, maxLength: 128 }),
+        ),
+        supersede_expected_revision: Type.Optional(
+          Type.Integer({ minimum: 1 }),
+        ),
+        status: Type.Optional(
+          Type.Union([
+            Type.Literal('active'),
+            Type.Literal('conflicted'),
+            Type.Literal('superseded'),
+          ]),
+        ),
+        skip_conflict_check: Type.Optional(Type.Boolean()),
       }),
       replay: 'safe',
       async execute(args, api) {
@@ -1503,31 +1530,179 @@ export class ProductRuntimeService {
           sourceId: `durable-task:${api.taskId}`,
           observedAt: new Date().toISOString(),
         };
-        const result =
-          args.item_id && args.expected_revision
-            ? updateWorkspaceMemory({
+
+        if (args.item_id && args.expected_revision) {
+          const updated = updateWorkspaceMemory({
+            actor,
+            workspaceJid: runtime.workspace_jid,
+            sourceType: 'agent_runtime',
+            provenance,
+            itemId: args.item_id,
+            expectedRevision: args.expected_revision,
+            idempotencyKey,
+            kind: args.kind,
+            title: args.title,
+            content: args.content,
+            ...(args.status ? { status: args.status } : {}),
+          });
+          verify();
+          return {
+            output: [
+              {
+                type: 'text' as const,
+                text: JSON.stringify({
+                  saved: true,
+                  action: 'updated',
+                  id: updated.item.id,
+                  title: updated.item.title,
+                  kind: updated.item.kind,
+                  status: updated.item.status,
+                  revision: updated.item.revision,
+                }),
+              },
+            ],
+          };
+        }
+
+        if (args.supersede_item_id && args.supersede_expected_revision) {
+          updateWorkspaceMemory({
+            actor,
+            workspaceJid: runtime.workspace_jid,
+            sourceType: 'agent_runtime',
+            provenance,
+            itemId: args.supersede_item_id,
+            expectedRevision: args.supersede_expected_revision,
+            status: 'superseded',
+          });
+          const created = createWorkspaceMemory({
+            actor,
+            workspaceJid: runtime.workspace_jid,
+            sourceType: 'agent_runtime',
+            provenance,
+            idempotencyKey,
+            kind: args.kind,
+            title: args.title,
+            content: args.content,
+            status: args.status ?? 'active',
+          });
+          verify();
+          return {
+            output: [
+              {
+                type: 'text' as const,
+                text: JSON.stringify({
+                  saved: true,
+                  action: 'superseded_old',
+                  superseded_item_id: args.supersede_item_id,
+                  id: created.item.id,
+                  title: created.item.title,
+                  kind: created.item.kind,
+                  status: created.item.status,
+                  revision: created.item.revision,
+                }),
+              },
+            ],
+          };
+        }
+
+        let targetStatus: 'active' | 'conflicted' | 'superseded' =
+          args.status ?? 'active';
+        let conflictDetail:
+          | {
+              relation: string;
+              targetId: string;
+              targetTitle: string | null;
+              targetContent: string;
+              targetRevision: number;
+              reason: string | null;
+              judgedBy: string;
+            }
+          | undefined;
+
+        if (!args.skip_conflict_check && targetStatus === 'active') {
+          const report = await detectMemorySemanticConflict({
+            actor,
+            workspaceJid: runtime.workspace_jid,
+            kind: args.kind,
+            title: args.title,
+            content: args.content,
+          });
+          if (report.relation === 'duplicate' && report.target) {
+            verify();
+            return {
+              output: [
+                {
+                  type: 'text' as const,
+                  text: JSON.stringify({
+                    saved: true,
+                    deduplicated: true,
+                    id: report.target.id,
+                    title: report.target.title,
+                    revision: report.target.revision,
+                    reason: report.reason ?? '已有相同记忆，无需重复写入',
+                    judgedBy: report.judgedBy,
+                  }),
+                },
+              ],
+            };
+          }
+          if (report.relation === 'supersede' && report.target) {
+            try {
+              updateWorkspaceMemory({
                 actor,
                 workspaceJid: runtime.workspace_jid,
                 sourceType: 'agent_runtime',
                 provenance,
-                itemId: args.item_id,
-                expectedRevision: args.expected_revision,
-                idempotencyKey,
-                kind: args.kind,
-                title: args.title,
-                content: args.content,
-              })
-            : createWorkspaceMemory({
-                actor,
-                workspaceJid: runtime.workspace_jid,
-                sourceType: 'agent_runtime',
-                provenance,
-                idempotencyKey,
-                kind: args.kind,
-                title: args.title,
-                content: args.content,
-                status: 'active',
+                itemId: report.target.id,
+                expectedRevision: report.target.revision,
+                status: 'superseded',
               });
+              conflictDetail = {
+                relation: 'supersede',
+                targetId: report.target.id,
+                targetTitle: report.target.title,
+                targetContent: report.target.content,
+                targetRevision: report.target.revision,
+                reason: report.reason,
+                judgedBy: report.judgedBy,
+              };
+            } catch {
+              targetStatus = 'conflicted';
+              conflictDetail = {
+                relation: 'conflict',
+                targetId: report.target.id,
+                targetTitle: report.target.title,
+                targetContent: report.target.content,
+                targetRevision: report.target.revision,
+                reason: report.reason,
+                judgedBy: report.judgedBy,
+              };
+            }
+          } else if (report.relation === 'conflict' && report.target) {
+            targetStatus = 'conflicted';
+            conflictDetail = {
+              relation: 'conflict',
+              targetId: report.target.id,
+              targetTitle: report.target.title,
+              targetContent: report.target.content,
+              targetRevision: report.target.revision,
+              reason: report.reason,
+              judgedBy: report.judgedBy,
+            };
+          }
+        }
+
+        const result = createWorkspaceMemory({
+          actor,
+          workspaceJid: runtime.workspace_jid,
+          sourceType: 'agent_runtime',
+          provenance,
+          idempotencyKey,
+          kind: args.kind,
+          title: args.title,
+          content: args.content,
+          status: targetStatus,
+        });
         verify();
         return {
           output: [
@@ -1538,6 +1713,59 @@ export class ProductRuntimeService {
                 id: result.item.id,
                 title: result.item.title,
                 kind: result.item.kind,
+                status: result.item.status,
+                revision: result.item.revision,
+                ...(conflictDetail ? { conflict: conflictDetail } : {}),
+                ...(targetStatus === 'conflicted'
+                  ? {
+                      hint: '检测到与已有生效记忆存在语义冲突，新条目已暂存到「记忆 → 冲突待处理」中。请在回复中明确告知用户冲突详情，提示其可在「记忆」页一键裁决，或直接回复你决定保留哪一条。',
+                    }
+                  : {}),
+              }),
+            },
+          ],
+        };
+      },
+    });
+    const forgetWorkspaceMemoryTool = defineTool({
+      name: 'forget_workspace_memory',
+      description:
+        'Soft-delete (forget) an existing Workspace Memory entry when the user asks you to forget, remove, or cancel a saved rule, preference, or fact. Always call search_workspace_memory first to get the exact item_id and expected_revision.',
+      parameters: Type.Object({
+        item_id: Type.String({ minLength: 1, maxLength: 128 }),
+        expected_revision: Type.Integer({ minimum: 1 }),
+        reason: Type.Optional(Type.String({ maxLength: 500 })),
+      }),
+      replay: 'safe',
+      async execute(args, api) {
+        const verify = await authorizeTool('forget_workspace_memory', api);
+        const ownerUser = getUserById(runtime.owner_user_id);
+        if (!ownerUser) throw new Error('Workspace owner unavailable');
+        const actor = { id: ownerUser.id, role: ownerUser.role };
+        const idempotencyKey = `durable-forget:${sessionId}:${api.taskId}`;
+        const result = forgetWorkspaceMemory({
+          actor,
+          workspaceJid: runtime.workspace_jid,
+          sourceType: 'agent_runtime',
+          provenance: {
+            sessionId,
+            sourceId: `durable-task:${api.taskId}`,
+            observedAt: new Date().toISOString(),
+          },
+          itemId: args.item_id,
+          expectedRevision: args.expected_revision,
+          reason: args.reason ?? 'User requested to forget this memory',
+          idempotencyKey,
+        });
+        verify();
+        return {
+          output: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify({
+                forgotten: true,
+                id: result.item.id,
+                title: result.item.title,
                 revision: result.item.revision,
               }),
             },
@@ -1548,9 +1776,16 @@ export class ProductRuntimeService {
     const searchWorkspaceMemoryTool = defineTool({
       name: 'search_workspace_memory',
       description:
-        'Search or list active Workspace Memory entries (saved rules, preferences, facts, decisions) for this workspace. Call this whenever answering a scheduling, preference, or continuity question.',
+        'Search or list Workspace Memory entries (saved rules, preferences, facts, decisions) for this workspace. Defaults to active entries; pass status="conflicted" or "superseded" to inspect conflicted/replaced memories.',
       parameters: Type.Object({
         query: Type.Optional(Type.String({ maxLength: 300 })),
+        status: Type.Optional(
+          Type.Union([
+            Type.Literal('active'),
+            Type.Literal('conflicted'),
+            Type.Literal('superseded'),
+          ]),
+        ),
         limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50 })),
       }),
       replay: 'safe',
@@ -1561,19 +1796,21 @@ export class ProductRuntimeService {
         const actor = { id: ownerUser.id, role: ownerUser.role };
         const limit = args.limit ?? 20;
         const query = args.query?.trim() ?? '';
-        const items = query
-          ? searchWorkspaceMemory({
-              actor,
-              workspaceJid: runtime.workspace_jid,
-              query,
-              limit,
-            }).hits.map((hit) => hit.item)
-          : listWorkspaceMemory({
-              actor,
-              workspaceJid: runtime.workspace_jid,
-              status: 'active',
-              limit,
-            }).items;
+        const status = args.status ?? 'active';
+        const items =
+          query && status === 'active'
+            ? searchWorkspaceMemory({
+                actor,
+                workspaceJid: runtime.workspace_jid,
+                query,
+                limit,
+              }).hits.map((hit) => hit.item)
+            : listWorkspaceMemory({
+                actor,
+                workspaceJid: runtime.workspace_jid,
+                status,
+                limit,
+              }).items;
         verify();
         return {
           output: [
@@ -1581,9 +1818,11 @@ export class ProductRuntimeService {
               type: 'text' as const,
               text: JSON.stringify({
                 count: items.length,
+                status,
                 items: items.map((item) => ({
                   id: item.id,
                   kind: item.kind,
+                  status: item.status,
                   title: item.title,
                   content: item.content,
                   revision: item.revision,
@@ -1742,6 +1981,7 @@ export class ProductRuntimeService {
     const interactiveWorkspaceTools = isInteractiveDirectSession
       ? [
           saveWorkspaceMemoryTool,
+          forgetWorkspaceMemoryTool,
           searchWorkspaceMemoryTool,
           writeWorkspaceFileTool,
           createScheduledTaskTool,
@@ -2148,12 +2388,7 @@ export class ProductRuntimeService {
       // Pi's OS-backed owner has been acquired; a previous local owner cannot
       // keep its model capacity alive. Unknown usage remains conservatively charged.
       recoverMemberModelAccounting(sessionId, this.epoch);
-      const resolveThinkingLevel = ():
-        | 'off'
-        | 'low'
-        | 'medium'
-        | 'high'
-        | 'xhigh' => {
+      const resolveThinkingLevel = (): 'off' | 'low' => {
         if (isGoalProductSession(sessionId)) return 'off';
         try {
           const current = productModelConfiguration(
@@ -2162,10 +2397,15 @@ export class ProductRuntimeService {
             { allowContainerWorkspace: !!groupSessionOrigin(sessionId) },
           );
           const effort = current.profile?.runtime_policy?.reasoning?.effort;
-          if (effort === 'low') return 'low';
-          if (effort === 'medium') return 'medium';
-          if (effort === 'xhigh') return 'xhigh';
-          if (effort === 'high' || effort === 'max') return 'high';
+          if (
+            effort === 'low' ||
+            effort === 'medium' ||
+            effort === 'high' ||
+            effort === 'xhigh' ||
+            effort === 'max'
+          ) {
+            return 'low';
+          }
           return 'off';
         } catch {
           return 'off';
@@ -2739,7 +2979,7 @@ export class ProductRuntimeService {
           id: answer?.messageId ?? `durable-answer:${input.id}`,
           chat_jid: `${runtime.workspace_jid}#agent:${runtime.session_id}`,
           sender: 'pi-durable',
-          sender_name: 'MiniClaw',
+          sender_name: '米饭',
           content: result.completed
             ? result.text
             : durableIncompleteAnswer(result.reason, result.reasonDetail),
@@ -2888,7 +3128,7 @@ export class ProductRuntimeService {
           id: answer?.messageId ?? `durable-answer:${input.id}`,
           chat_jid: chatJid,
           sender: 'pi-durable',
-          sender_name: 'MiniClaw',
+          sender_name: '米饭',
           timestamp,
           is_from_me: true,
           content:

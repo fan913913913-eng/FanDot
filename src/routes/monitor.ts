@@ -253,7 +253,7 @@ monitorRoutes.get('/status', authMiddleware, async (c) => {
   if (!deps) return c.json({ error: 'Server not initialized' }, 500);
 
   const authUser = c.get('user') as AuthUser;
-  const isAdmin = hasHostExecutionPermission(authUser);
+  const isAdmin = authUser.role === 'admin';
   const queueStatus = deps.queue.getStatus();
 
   // 监控页面属于系统管理功能，admin 可见所有群组状态（不受工作区隔离约束）
@@ -262,7 +262,6 @@ monitorRoutes.get('/status', authMiddleware, async (c) => {
     : queueStatus.groups.filter((g) => {
         const group = getRegisteredGroup(g.jid);
         if (!group) return false;
-        if (isHostExecutionGroup(group)) return false;
         return canAccessGroup({ id: authUser.id, role: authUser.role }, group);
       });
 
@@ -285,7 +284,6 @@ monitorRoutes.get('/status', authMiddleware, async (c) => {
     queueLength = queueStatus.waitingGroupJids.filter((jid) => {
       const group = getRegisteredGroup(jid);
       if (!group) return false;
-      if (isHostExecutionGroup(group)) return false;
       return canAccessGroup({ id: authUser.id, role: authUser.role }, group);
     }).length;
   }

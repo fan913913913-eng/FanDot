@@ -732,7 +732,7 @@ body {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 20px max(24px, calc((100% - 760px) / 2));
+  padding-top: 20px;
   scroll-padding-block: 20px;
 }
 .group-message {
@@ -779,7 +779,7 @@ body {
 .group-composer {
   position: relative;
   flex-shrink: 0;
-  width: min(100% - 48px, 760px);
+  width: min(100% - 48px, 1100px);
   margin: 0 auto 20px;
   padding: 10px 12px;
   border: 1px solid var(--border-default);
@@ -851,9 +851,6 @@ body {
   .group-conversation-header {
     padding-inline: 14px;
   }
-  .group-timeline {
-    padding-inline: 20px;
-  }
 }
 @media (max-width: 767px) {
   .group-conversation-header {
@@ -862,7 +859,7 @@ body {
     padding: 6px 10px;
   }
   .group-timeline {
-    padding: 12px 16px;
+    padding-top: 12px;
   }
   .group-message {
     padding-bottom: 20px;
@@ -1159,33 +1156,44 @@ body {
 .conversation-canvas,
 .group-conversation {
   position: relative;
+  overflow: hidden;
+  --conversation-max-width: 1080px;
+  --conversation-gutter: 24px;
   --composer-height: 160px;
   --dock-gap: 12px;
   --dock-keyboard: 0px;
 }
 .conversation-dock {
-  position: absolute;
+  position: relative;
   z-index: 10;
-  inset-inline: 0;
-  bottom: calc(var(--dock-gap) + var(--dock-keyboard));
-  width: min(100% - 32px, 800px);
-  margin-inline: auto;
+  flex-shrink: 0;
+  width: 100%;
+  padding: 8px
+    max(
+      var(--conversation-gutter),
+      calc((100% - var(--conversation-max-width)) / 2)
+    )
+    calc(var(--dock-gap) + var(--dock-keyboard));
+  background: var(--background);
 }
 [data-conversation-timeline] {
-  padding-bottom: calc(
-    var(--composer-height) + var(--dock-gap) + var(--dock-keyboard) + 24px
+  padding-inline: max(
+    var(--conversation-gutter),
+    calc((100% - var(--conversation-max-width)) / 2)
   );
-  scroll-padding-bottom: calc(
-    var(--composer-height) + var(--dock-gap) + var(--dock-keyboard) + 24px
-  );
+  padding-bottom: 20px;
+  scroll-padding-bottom: 20px;
+  scrollbar-width: thin;
 }
 [data-conversation-inline-panel] {
   flex-shrink: 0;
-  width: min(100% - 32px, 800px);
-  margin-inline: auto;
-  padding-bottom: calc(
-    var(--composer-height) + var(--dock-gap) + var(--dock-keyboard) + 12px
+  width: min(
+    100% - var(--conversation-gutter) * 2,
+    var(--conversation-max-width)
   );
+  margin-inline: auto;
+  padding-top: 8px;
+  padding-bottom: 4px;
 }
 .conversation-dock [data-message-input] {
   padding: 0;
@@ -1194,6 +1202,8 @@ body {
   backdrop-filter: none;
 }
 .conversation-dock [data-message-input] > div {
+  max-width: none;
+  width: 100%;
   padding-inline: 0;
 }
 .conversation-dock .group-composer {
@@ -1201,10 +1211,6 @@ body {
   margin: 0;
 }
 .private-context {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
   z-index: 20;
   background: var(--surface);
   box-shadow: var(--elev-raised);
@@ -1236,14 +1242,9 @@ body {
 @media (max-width: 767px) {
   .conversation-canvas,
   .group-conversation {
+    --conversation-gutter: 12px;
     --dock-gap: max(8px, env(safe-area-inset-bottom, 0px));
     --dock-keyboard: var(--keyboard-height, 0px);
-  }
-  .conversation-dock {
-    width: calc(100% - 20px);
-  }
-  [data-conversation-inline-panel] {
-    width: calc(100% - 20px);
   }
   .private-conversation > div > div:first-child {
     padding-inline: 12px;
@@ -1323,6 +1324,33 @@ body {
 }
 
 /* Authentication is part of the product, using the same tokens in both themes. */
+.landing-page {
+  background:
+    radial-gradient(
+      900px 520px at 12% 8%,
+      color-mix(in srgb, var(--accent) 13%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      680px 440px at 88% 18%,
+      color-mix(in srgb, #f59e0b 10%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      640px 420px at 50% 96%,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent 62%
+    ),
+    var(--background);
+}
+.landing-dot-grid {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--fg) 10%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 82% 72% at 50% 42%, #000 35%, transparent 100%);
+}
 .landing-page h1 {
   font-family: var(--font-display);
 }
@@ -1330,17 +1358,84 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--muted);
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  background: color-mix(in srgb, var(--brand-50) 80%, var(--surface));
+  color: var(--accent);
   font-size: 12px;
+  font-weight: 500;
 }
 .landing-emphasis {
-  color: var(--accent);
+  background: linear-gradient(
+    120deg,
+    var(--accent) 0%,
+    #14b8a6 52%,
+    #0284c7 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.landing-feature-card {
+  border-radius: var(--radius-surface);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-elevated) 86%, var(--surface));
+  box-shadow: var(--elev-card);
+  transition:
+    transform var(--motion-base) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard);
+}
+.landing-feature-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  box-shadow: var(--elev-raised);
 }
 .landing-auth-surface {
-  padding: 32px;
-  border-radius: var(--radius-surface);
-  background: var(--surface);
-  border: 1px solid var(--border-soft);
+  padding: 28px 30px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface-elevated) 94%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+  box-shadow:
+    0 16px 44px rgb(15 23 22 / 0.08),
+    0 2px 8px rgb(15 23 22 / 0.04);
+}
+html:root.dark .landing-auth-surface,
+html:root[data-theme='dark'] .landing-auth-surface {
+  box-shadow:
+    0 18px 46px rgb(0 0 0 / 0.42),
+    0 2px 10px rgb(0 0 0 / 0.25);
+}
+@keyframes landing-guest-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes landing-guest-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 36%, transparent);
+  }
+  60% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+}
+.landing-guest-callout {
+  animation: landing-guest-float 2.6s ease-in-out infinite;
+}
+.landing-guest-cta {
+  animation: landing-guest-glow 2.4s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-guest-callout,
+  .landing-guest-cta {
+    animation: none;
+  }
 }
 
 /* Single and group messages share the same conversational rhythm. */
@@ -1375,6 +1470,8 @@ body {
 
 /* Canonical messages keep independent identities while repeated author chrome recedes. */
 .group-message[data-author-kind='bot'] {
+  width: 100%;
+  max-width: 100%;
   background: transparent;
   padding-inline: 0;
 }

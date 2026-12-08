@@ -24,6 +24,7 @@ import {
   SystemSettingsSection,
 } from '../components/settings/SystemSettingsSection';
 import { UserChannelsSection } from '../components/settings/UserChannelsSection';
+import { SuggestionsAdminSection } from '../components/settings/SuggestionsAdminSection';
 import { UsersPage } from './UsersPage';
 import { MonitorPage } from './MonitorPage';
 import type { SettingsTab } from '../components/settings/types';
@@ -52,6 +53,7 @@ const VALID_TABS: SettingsTab[] = [
   'mcp-servers',
   'plugins',
   'users',
+  'suggestions',
   'about',
   'bindings',
   'usage',
@@ -114,7 +116,12 @@ export function SettingsPage() {
       if (SYSTEM_TABS.includes(raw) && !canManageSystemConfig)
         return defaultTab;
       if (
-        (raw === 'main-agent' || raw === 'host-integration' || raw === 'observability') &&
+        (raw === 'main-agent' ||
+          raw === 'host-integration' ||
+          raw === 'observability' ||
+          raw === 'suggestions' ||
+          raw === 'registration' ||
+          raw === 'users') &&
         currentUser?.role !== 'admin'
       ) {
         return defaultTab;
@@ -164,6 +171,7 @@ export function SettingsPage() {
     'mcp-servers': 'MCP 服务器',
     plugins: '插件 (Plugins)',
     users: '用户与访问',
+    suggestions: '用户建议',
     about: '关于',
     bindings: '渠道绑定',
     usage: '用量统计',
@@ -173,7 +181,7 @@ export function SettingsPage() {
   const sectionDescription: Partial<Record<SettingsTab, string>> = {
     'device-control':
       '连接本机设备后，可在会话中为选定工具授权；设备离线或未授权时不会执行操作。',
-    profile: '管理你的登录用户名、显示名称与个人头像。',
+    profile: '管理您的登录用户名、显示名称与个人头像。',
     'mem0-private':
       '管理 Dot 私聊的跨会话记忆连接与每个 Dot 的单独召回、提取授权。',
     preferences: '配置外观主题、字体风格、桌面通知与消息发送偏好。',
@@ -189,6 +197,7 @@ export function SettingsPage() {
     'host-integration':
       '管理宿主机 Claude 目录、管理员纯宿主机模式以及共享 Plugin Catalog 来源。',
     registration: '控制用户注册开放状态、邀请码要求与认证限流策略。',
+    suggestions: '查看所有用户在新会话页面提交的产品建议与反馈（仅管理员可见）。',
     about: '查看 FanDot（米饭）的版本信息、核心设计与问题反馈入口。',
   };
 
@@ -218,8 +227,6 @@ export function SettingsPage() {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         canManageSystemConfig={canManageSystemConfig}
-        canManageBilling={canManageBilling}
-        canManageUsers={!!canManageUsers}
         isAdmin={currentUser?.role === 'admin'}
         mustChangePassword={mustChangePassword}
       />
@@ -290,6 +297,10 @@ export function SettingsPage() {
                   {activeTab === 'preferences' && <PreferencesSection />}
                   {activeTab === 'my-channels' && <UserChannelsSection />}
                   {activeTab === 'security' && <SecuritySection />}
+                  {activeTab === 'suggestions' &&
+                    currentUser?.role === 'admin' && (
+                      <SuggestionsAdminSection />
+                    )}
                   {activeTab === 'about' && <AboutSection />}
                 </>
               )}

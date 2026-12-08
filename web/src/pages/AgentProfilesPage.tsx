@@ -1,6 +1,6 @@
 import {
   useQuickBot,
-  BotShapePicker,
+  PresetAvatarPicker,
 } from '../components/agents/QuickBotDialog';
 import { BotAvatar } from '../components/common/BotAvatar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -54,8 +54,7 @@ import {
   type HostSkillSaveStatus,
 } from '../components/agents/AgentSkillsPolicyEditor';
 import { PolicyResourcePicker } from '../components/agents/PolicyResourcePicker';
-import { EmojiPicker } from '../components/common/EmojiPicker';
-import { ColorPicker } from '../components/common/ColorPicker';
+import { presetAvatarFile } from '../utils/preset-avatars';
 import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { useAgentProfilesStore } from '../stores/agent-profiles';
 import { useAuthStore } from '../stores/auth';
@@ -89,7 +88,7 @@ import {
 } from '../utils/agent-runtime-policy';
 
 const DEFAULT_RUNTIME_POLICY: AgentProfileRuntimePolicy = {
-  reasoning: { effort: 'inherit' },
+  reasoning: { effort: 'off' },
   context: {
     source: 'managed',
     auto_compact_window: 0,
@@ -104,31 +103,23 @@ const DEFAULT_RUNTIME_POLICY: AgentProfileRuntimePolicy = {
 };
 
 const AGENT_EFFORT_OPTIONS: Array<{
-  value: AgentEffortLevel;
+  value: 'off' | 'low';
   label: string;
 }> = [
-  { value: 'inherit', label: '跟随模型配置' },
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'xhigh', label: 'XHigh' },
-  { value: 'max', label: 'Max' },
+  { value: 'off', label: '思考关' },
+  { value: 'low', label: '思考开' },
 ];
 
-const AGENT_EFFORT_VALUES = new Set<AgentEffortLevel>(
-  AGENT_EFFORT_OPTIONS.map((option) => option.value),
-);
+function toBinaryEffort(value?: AgentEffortLevel | null): 'off' | 'low' {
+  return value && value !== 'off' && value !== 'inherit' ? 'low' : 'off';
+}
 
 function normalizeRuntimePolicy(
   policy?: Partial<AgentProfileRuntimePolicy> | null,
 ): AgentProfileRuntimePolicy {
   return {
     reasoning: {
-      effort: AGENT_EFFORT_VALUES.has(
-        policy?.reasoning?.effort as AgentEffortLevel,
-      )
-        ? (policy?.reasoning?.effort as AgentEffortLevel)
-        : 'inherit',
+      effort: toBinaryEffort(policy?.reasoning?.effort),
     },
     context: {
       source: getAgentContextSource(policy),
@@ -246,16 +237,32 @@ export function AgentProfilesPage() {
   const [promptMode, setPromptMode] =
     useState<AgentProfilePromptMode>('append');
   const [modelConfigId, setModelConfigId] = useState('inherit');
-  const [effort, setEffort] = useState<AgentEffortLevel>('inherit');
+  const [effort, setEffort] = useState<'off' | 'low'>('off');
   const [assistantSection, setAssistantSection] =
     useState<AgentPromptSection>('identity');
-  const [avatarEmoji, setAvatarEmoji] = useState<string | null>(null);
-  const [avatarShape, setAvatarShape] = useState<string | null>(null);
-  const [avatarColor, setAvatarColor] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
-  const [avatarStyleOpen, setAvatarStyleOpen] = useState(false);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [pendingAvatarPreview, setPendingAvatarPreview] = useState<
+    string | null
+  >(null);
+  const [presetAvatarUrl, setPresetAvatarUrl] = useState<string | null>(null);
+  const [pendingAvatarReset, setPendingAvatarReset] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const clearPendingAvatar = useCallback(() => {
+    setPendingAvatarFile(null);
+    setPendingAvatarPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, []);
+  useEffect(() => {
+    return () => {
+      setPendingAvatarPreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+    };
+  }, []);
   const [contextSource, setContextSource] =
     useState<AgentContextSource>('managed');
   const [useSdkCompactDefault, setUseSdkCompactDefault] = useState(true);
@@ -404,7 +411,7 @@ export function AgentProfilesPage() {
     policy?: AgentProfileRuntimePolicy | null,
   ) => {
     const normalized = normalizeRuntimePolicy(policy);
-    setEffort(normalized.reasoning.effort);
+    setEffort(toBinaryEffort(normalized.reasoning.effort));
     setSkillsMode(normalized.skills.mode);
     setSkillIds(normalized.skills.ids);
     const hostPolicy = normalized.skills.host ?? {
@@ -508,6 +515,7 @@ export function AgentProfilesPage() {
 
   useEffect(() => {
     if (draftMode) return;
+    clearPendingAvatar();
     if (!selected) {
       setName('');
       setCurrentPrompts({
@@ -518,11 +526,9 @@ export function AgentProfilesPage() {
       });
       setPromptMode('append');
       setModelConfigId('inherit');
-      setAvatarEmoji(null);
-      setAvatarColor(null);
-      setAvatarShape(null);
       setAvatarUrl(null);
-      setAvatarStyleOpen(false);
+      setPresetAvatarUrl(null);
+      setPendingAvatarReset(false);
       applyRuntimePolicyToForm(DEFAULT_RUNTIME_POLICY);
       return;
     }
@@ -535,13 +541,11 @@ export function AgentProfilesPage() {
     });
     setPromptMode(selected.prompt_mode);
     setModelConfigId(selected.model_config_id ?? 'inherit');
-    setAvatarEmoji(selected.avatar_emoji);
-    setAvatarColor(selected.avatar_color);
-    setAvatarShape(selected.avatar_shape ?? null);
     setAvatarUrl(selected.avatar_url);
-    setAvatarStyleOpen(!!(selected.avatar_emoji || selected.avatar_color));
+    setPresetAvatarUrl(null);
+    setPendingAvatarReset(false);
     applyRuntimePolicyToForm(selected.runtime_policy);
-  }, [draftMode, selected?.id]);
+  }, [draftMode, selected?.id, clearPendingAvatar]);
 
   useEffect(() => {
     if (draftMode || !selected) return;
@@ -561,9 +565,9 @@ export function AgentProfilesPage() {
       promptMode !== selected.prompt_mode ||
       (modelConfigId === 'inherit' ? null : modelConfigId) !==
         selected.model_config_id ||
-      avatarEmoji !== selected.avatar_emoji ||
-      avatarColor !== selected.avatar_color ||
-      avatarShape !== (selected.avatar_shape ?? null) ||
+      !!pendingAvatarFile ||
+      !!presetAvatarUrl ||
+      pendingAvatarReset ||
       !sameRuntimePolicy(currentRuntimePolicy, selected.runtime_policy));
 
   const draftDirty =
@@ -575,9 +579,8 @@ export function AgentProfilesPage() {
       !!toolsPrompt.trim() ||
       promptMode !== 'append' ||
       modelConfigId !== 'inherit' ||
-      avatarEmoji !== null ||
-      avatarColor !== null ||
-      avatarShape !== null ||
+      !!pendingAvatarFile ||
+      !!presetAvatarUrl ||
       !sameRuntimePolicy(currentRuntimePolicy, DEFAULT_RUNTIME_POLICY));
   const createDirty =
     createPanelOpen && !draftMode && createDescription.trim().length > 0;
@@ -757,11 +760,10 @@ export function AgentProfilesPage() {
       });
       setPromptMode(draft.prompt_mode);
       setModelConfigId('inherit');
-      setAvatarEmoji(null);
-      setAvatarColor(null);
-      setAvatarShape(null);
       setAvatarUrl(null);
-      setAvatarStyleOpen(false);
+      setPresetAvatarUrl(null);
+      setPendingAvatarReset(false);
+      clearPendingAvatar();
       applyRuntimePolicyToForm(DEFAULT_RUNTIME_POLICY);
       setCreateDescription('');
       setCreatePanelOpen(false);
@@ -787,18 +789,18 @@ export function AgentProfilesPage() {
     });
     setPromptMode('append');
     setModelConfigId('inherit');
-    setAvatarEmoji(null);
-    setAvatarColor(null);
-    setAvatarShape(null);
     setAvatarUrl(null);
+    setPresetAvatarUrl(null);
+    setPendingAvatarReset(false);
+    clearPendingAvatar();
     setCreateDescription('');
-    setAvatarStyleOpen(false);
     applyRuntimePolicyToForm(DEFAULT_RUNTIME_POLICY);
     setCreatePanelOpen(false);
   };
 
   const handleDiscardDraft = () => {
     if (draftDirty && !confirm('确认放弃当前智能体草稿？')) return;
+    clearPendingAvatar();
     setDraftMode(false);
     setCreatePanelOpen(true);
     const fallback = customProfiles[0];
@@ -814,12 +816,22 @@ export function AgentProfilesPage() {
         name: trimmed,
         ...currentPrompts,
         prompt_mode: promptMode,
-        avatar_emoji: avatarEmoji,
-        avatar_color: avatarColor,
-        avatar_shape: avatarShape,
         model_config_id: modelConfigId === 'inherit' ? null : modelConfigId,
         runtime_policy: currentRuntimePolicy,
       });
+      if (pendingAvatarFile || presetAvatarUrl) {
+        try {
+          const file =
+            pendingAvatarFile ?? (await presetAvatarFile(presetAvatarUrl!));
+          const uploaded = await uploadProfileAvatar(profile.id, file);
+          setAvatarUrl(uploaded.avatar_url);
+        } catch {
+          toast.error('智能体已创建，但头像上传失败，请重新上传');
+        }
+        clearPendingAvatar();
+      }
+      setPresetAvatarUrl(null);
+      setPendingAvatarReset(false);
       setCreateDescription('');
       setDraftMode(false);
       setCreatePanelOpen(false);
@@ -850,13 +862,10 @@ export function AgentProfilesPage() {
         prompt_mode: selected.prompt_mode,
       });
       if (promptPatch) Object.assign(changes, promptPatch);
-      if (avatarEmoji !== selected.avatar_emoji) {
-        changes.avatar_emoji = avatarEmoji;
-      }
-      if (avatarShape !== (selected.avatar_shape ?? null))
-        changes.avatar_shape = avatarShape;
-      if (avatarColor !== selected.avatar_color) {
-        changes.avatar_color = avatarColor;
+      if (pendingAvatarReset) {
+        changes.avatar_emoji = null;
+        changes.avatar_color = null;
+        changes.avatar_shape = null;
       }
       const persistedModelConfigId =
         modelConfigId === 'inherit' ? null : modelConfigId;
@@ -866,9 +875,25 @@ export function AgentProfilesPage() {
       if (!sameRuntimePolicy(currentRuntimePolicy, selected.runtime_policy)) {
         changes.runtime_policy = currentRuntimePolicy;
       }
-      if (Object.keys(changes).length === 0) return;
-      const profile = await updateProfile(selected.id, changes);
-      setSelectedId(profile.id);
+      const hasAvatarChange =
+        pendingAvatarReset || !!pendingAvatarFile || !!presetAvatarUrl;
+      if (Object.keys(changes).length === 0 && !hasAvatarChange) return;
+      if (Object.keys(changes).length > 0) {
+        const profile = await updateProfile(selected.id, changes);
+        setSelectedId(profile.id);
+      }
+      if (pendingAvatarReset) {
+        if (selected.avatar_url) await removeProfileAvatar(selected.id);
+        setAvatarUrl(null);
+      } else if (pendingAvatarFile || presetAvatarUrl) {
+        const file =
+          pendingAvatarFile ?? (await presetAvatarFile(presetAvatarUrl!));
+        const profile = await uploadProfileAvatar(selected.id, file);
+        setAvatarUrl(profile.avatar_url);
+      }
+      clearPendingAvatar();
+      setPresetAvatarUrl(null);
+      setPendingAvatarReset(false);
       toast.success('已保存');
     } catch (err) {
       if (selected && asApiError(err)?.body?.persisted === true) {
@@ -1058,12 +1083,10 @@ export function AgentProfilesPage() {
     }
   };
 
-  const handleAvatarUpload = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
+  const handleAvatarUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || !selected || draftMode) return;
+    if (!file) return;
     if (file.size > 3 * 1024 * 1024) {
       toast.error('图片文件不能超过 3MB');
       return;
@@ -1076,46 +1099,27 @@ export function AgentProfilesPage() {
       toast.error('仅支持 jpg、png、gif、webp 格式');
       return;
     }
-    setUploadingAvatar(true);
-    try {
-      const profile = await uploadProfileAvatar(selected.id, file);
-      setAvatarUrl(profile.avatar_url);
-      toast.success('智能体头像已更新');
-    } catch (error) {
-      toast.error(getErrorMessage(error, '上传头像失败'));
-    } finally {
-      setUploadingAvatar(false);
-    }
+    const nextUrl = URL.createObjectURL(file);
+    setPendingAvatarFile(file);
+    setPendingAvatarPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return nextUrl;
+    });
+    setPresetAvatarUrl(null);
+    setPendingAvatarReset(false);
   };
 
-  const handleInheritMainAvatar = async () => {
-    if (!selected || draftMode) {
-      setAvatarEmoji(null);
-      setAvatarColor(null);
-      setAvatarShape(null);
-      setAvatarUrl(null);
-      setAvatarStyleOpen(false);
-      return;
-    }
-    setUploadingAvatar(true);
-    try {
-      if (selected.avatar_url) await removeProfileAvatar(selected.id);
-      const profile = await updateProfile(selected.id, {
-        avatar_emoji: null,
-        avatar_color: null,
-        avatar_shape: null,
-      });
-      setAvatarEmoji(profile.avatar_emoji);
-      setAvatarColor(profile.avatar_color);
-      setAvatarShape(profile.avatar_shape ?? null);
-      setAvatarUrl(profile.avatar_url);
-      setAvatarStyleOpen(false);
-      toast.success('已恢复默认头像');
-    } catch (error) {
-      toast.error(getErrorMessage(error, '恢复默认头像失败'));
-    } finally {
-      setUploadingAvatar(false);
-    }
+  const handlePresetAvatar = (url: string | null) => {
+    setPresetAvatarUrl(url);
+    clearPendingAvatar();
+    setPendingAvatarReset(false);
+  };
+
+  const handleResetAvatar = () => {
+    clearPendingAvatar();
+    setPresetAvatarUrl(null);
+    if (draftMode) return;
+    setPendingAvatarReset((prev) => !prev);
   };
 
   const handleMoveWorkspace = async (
@@ -1351,11 +1355,11 @@ export function AgentProfilesPage() {
                     id="create-agent-title"
                     className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
                   >
-                    先说说它要帮你做什么
+                    先说说它要帮您做什么
                   </h1>
                   <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground sm:text-base">
                     描述角色、任务和关注重点，AI
-                    会生成一份可继续编辑的完整配置；你也可以直接从空白配置开始。
+                    会生成一份可继续编辑的完整配置；您也可以直接从空白配置开始。
                   </p>
                 </div>
                 <Button
@@ -1598,16 +1602,16 @@ export function AgentProfilesPage() {
                       </div>
                       <div>
                         <label className="mb-2 block text-sm font-medium">
-                          推理努力档位
+                          思考模式
                         </label>
                         <Select
                           value={effort}
                           onValueChange={(value) =>
-                            setEffort(value as AgentEffortLevel)
+                            setEffort(value === 'low' ? 'low' : 'off')
                           }
                         >
-                          <SelectTrigger aria-label="智能体推理努力档位">
-                            <SelectValue placeholder="选择推理努力档位" />
+                          <SelectTrigger aria-label="智能体思考模式">
+                            <SelectValue placeholder="选择思考模式" />
                           </SelectTrigger>
                           <SelectContent>
                             {AGENT_EFFORT_OPTIONS.map((option) => (
@@ -1621,11 +1625,7 @@ export function AgentProfilesPage() {
                           </SelectContent>
                         </Select>
                         <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                          “跟随模型配置”保留 Provider 高级设置中的
-                          CLAUDE_CODE_EFFORT_LEVEL；显式档位通过 Agent SDK
-                          传入并覆盖该环境变量。不支持所选档位的模型会由 Claude
-                          静默降级，实际值可在会话的 CLAUDE_EFFORT
-                          环境变量中查看。
+                          开启后该智能体会在回复前进行思考；关闭则直接回复，响应更快。
                         </p>
                       </div>
                       <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
@@ -1633,10 +1633,14 @@ export function AgentProfilesPage() {
                           <BotAvatar
                             botId={selected?.id ?? 'draft'}
                             name={name || '新 Dot'}
-                            imageUrl={avatarUrl}
-                            emoji={avatarEmoji}
-                            color={avatarColor}
-                            shape={avatarShape}
+                            imageUrl={
+                              pendingAvatarPreview ||
+                              presetAvatarUrl ||
+                              (pendingAvatarReset ? null : avatarUrl)
+                            }
+                            emoji={selected?.avatar_emoji}
+                            color={selected?.avatar_color}
+                            shape={selected?.avatar_shape}
                             size="lg"
                           />
                           <div className="min-w-0 flex-1">
@@ -1644,9 +1648,15 @@ export function AgentProfilesPage() {
                               智能体头像
                             </div>
                             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                              {avatarUrl || avatarEmoji || avatarColor
-                                ? '当前使用这个智能体的自定义头像。'
-                                : '未单独设置，使用这个 Bot 的默认形象。'}
+                              {pendingAvatarPreview || presetAvatarUrl
+                                ? draftMode
+                                  ? '已选好新头像，创建智能体时一起保存。'
+                                  : '已选好新头像，点「保存」后才会生效。'
+                                : pendingAvatarReset
+                                  ? '保存后会恢复这个 Bot 的默认形象。'
+                                  : avatarUrl || selected?.avatar_emoji
+                                    ? '当前使用这个智能体的自定义头像。'
+                                    : '未单独设置，使用这个 Bot 的默认形象。'}
                             </p>
                           </div>
                           <div className="flex flex-wrap gap-2">
@@ -1661,76 +1671,42 @@ export function AgentProfilesPage() {
                               type="button"
                               variant="outline"
                               size="sm"
-                              disabled={draftMode || uploadingAvatar}
+                              disabled={saving || creating}
                               onClick={() => avatarInputRef.current?.click()}
                             >
-                              {uploadingAvatar ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <Upload className="size-3.5" />
-                              )}
-                              上传图片
+                              <Upload className="size-3.5" />
+                              {pendingAvatarPreview ? '更换图片' : '上传图片'}
                             </Button>
-                            {!avatarStyleOpen && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setAvatarStyleOpen(true)}
-                              >
-                                使用 Emoji
-                              </Button>
-                            )}
-                            {(avatarUrl || avatarEmoji || avatarColor) && (
+                            {(pendingAvatarPreview ||
+                              presetAvatarUrl ||
+                              avatarUrl ||
+                              selected?.avatar_emoji) && (
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                disabled={uploadingAvatar}
-                                onClick={handleInheritMainAvatar}
+                                disabled={saving || creating}
+                                onClick={handleResetAvatar}
                               >
                                 <RotateCcw className="size-3.5" />
-                                重置头像
+                                {pendingAvatarReset ? '撤销重置' : '重置头像'}
                               </Button>
                             )}
                           </div>
                         </div>
-                        {!avatarUrl && !avatarEmoji && (
-                          <BotShapePicker
-                            shape={avatarShape ?? 'blob'}
-                            color={avatarColor ?? '#10b981'}
-                            onShape={setAvatarShape}
-                            onColor={setAvatarColor}
-                          />
-                        )}
-                        {avatarStyleOpen && (
-                          <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
-                            <div>
-                              <span className="mb-1.5 block text-xs text-muted-foreground">
-                                Emoji（可选）
-                              </span>
-                              <EmojiPicker
-                                value={avatarEmoji ?? undefined}
-                                onChange={setAvatarEmoji}
-                              />
-                            </div>
-                            <div>
-                              <span className="mb-1.5 block text-xs text-muted-foreground">
-                                背景色（可选）
-                              </span>
-                              <ColorPicker
-                                value={avatarColor ?? undefined}
-                                onChange={setAvatarColor}
-                              />
-                            </div>
-                          </div>
-                        )}
-                        {draftMode && (
+                        <div className="space-y-2 border-t pt-3">
                           <p className="text-[11px] text-muted-foreground">
-                            创建智能体后即可上传图片；Emoji
-                            与背景色会随创建一起保存。
+                            从这些头像里选一个，或者上传自己的图片；
+                            {draftMode
+                              ? '创建智能体时一起保存。'
+                              : '点「保存」后才会生效。'}
                           </p>
-                        )}
+                          <PresetAvatarPicker
+                            selected={presetAvatarUrl}
+                            disabled={saving || creating}
+                            onSelect={handlePresetAvatar}
+                          />
+                        </div>
                       </div>
                       {isAdmin && !draftMode && (
                         <div className="flex items-start justify-between gap-4 rounded-lg border bg-muted/20 px-3 py-3">
@@ -1889,12 +1865,8 @@ export function AgentProfilesPage() {
                           }
                         />
                         <SummaryItem
-                          label="推理努力档位"
-                          value={
-                            AGENT_EFFORT_OPTIONS.find(
-                              (option) => option.value === effort,
-                            )?.label ?? '跟随模型配置'
-                          }
+                          label="思考模式"
+                          value={effort === 'low' ? '思考开' : '思考关'}
                         />
                         <SummaryItem
                           label="宿主机配置"

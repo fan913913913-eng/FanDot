@@ -529,9 +529,21 @@ export const WorkspaceMemoryCreateSchema = z
     ...WorkspaceMemoryValueFields,
     provenance: WorkspaceMemoryProvenanceSchema.optional(),
     idempotencyKey: z.string().trim().min(1).max(128).optional(),
+    checkConflicts: z.boolean().optional(),
+    autoSupersede: z.boolean().optional(),
   })
   .strict()
   .superRefine(validateWorkspaceMemoryValidity);
+
+export const WorkspaceMemoryResolveConflictSchema = z
+  .object({
+    expectedRevision: z.number().int().positive(),
+    action: z.enum(['keep_new', 'keep_old', 'keep_both']),
+    supersedeItemId: z.string().trim().min(1).max(128).optional(),
+    supersedeExpectedRevision: z.number().int().positive().optional(),
+    provenance: WorkspaceMemoryProvenanceSchema.optional(),
+  })
+  .strict();
 
 export const WorkspaceMemoryPatchSchema = z
   .object({

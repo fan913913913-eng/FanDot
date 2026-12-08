@@ -38,7 +38,11 @@ export function isUnauthorizedHostClaudeContext(
   user: Pick<AuthUser, 'role'>,
   runtimePolicy: { context?: { source?: string } } | undefined,
 ): boolean {
-  return user.role !== 'admin' && requestsHostClaudeContext(runtimePolicy);
+  return (
+    user.role !== 'admin' &&
+    user.role !== 'member' &&
+    requestsHostClaudeContext(runtimePolicy)
+  );
 }
 
 export function requestsHostSkills(
@@ -52,7 +56,11 @@ export function isUnauthorizedHostSkills(
   user: Pick<AuthUser, 'role'>,
   runtimePolicy: { skills?: { host?: { mode?: string } } } | undefined,
 ): boolean {
-  return user.role !== 'admin' && requestsHostSkills(runtimePolicy);
+  return (
+    user.role !== 'admin' &&
+    user.role !== 'member' &&
+    requestsHostSkills(runtimePolicy)
+  );
 }
 
 export function hasEmptyCustomHostSkillSelection(

@@ -68,7 +68,7 @@ export function BotDetail({
         <div>
           <p className="font-medium">{profile.name}</p>
           <p className="text-xs text-muted-foreground">
-            {profile.is_default ? '你的个人协调员' : '个人团队成员'}
+            {profile.is_default ? '您的个人协调员' : '个人团队成员'}
           </p>
         </div>
       </div>

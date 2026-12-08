@@ -115,7 +115,7 @@ function DesktopNotificationSection() {
     <Section
       icon={Bell}
       title="桌面通知"
-      desc="当前设备：对话任务完成时通过浏览器通知提醒你"
+      desc="当前设备：对话任务完成时通过浏览器通知提醒您"
     >
       {!supported ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -140,7 +140,7 @@ function DesktopNotificationSection() {
       ) : (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            页面位于后台或你切换到其他会话时，任务完成会发送系统通知。
+            页面位于后台或您切换到其他会话时，任务完成会发送系统通知。
           </p>
           <Button
             type="button"

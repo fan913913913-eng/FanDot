@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { GoalStatus } from './goals';
+import { useAuthStore } from './auth';
 
 export type GuidedMissionId =
   | 'personal-loop'
@@ -44,7 +45,6 @@ export interface GuidedMissionDef {
   badge: string;
   title: string;
   subtitle: string;
-  durationLabel: string;
   steps: readonly GuidedStepDef[];
 }
 
@@ -54,13 +54,12 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
     badge: '单 Dot 体验',
     title: '记忆驱动决策 + 持续跟进',
     subtitle:
-      '跟着位置弹窗一步步实操：写入规则 → 去记忆页验真 → 冲突决策与改条件 → 看记忆版本变化 → 核验落盘文件与跟进任务 → F5 刷新验证。',
-    durationLabel: '约 3 分钟',
+      '告诉米饭一条您的做事规则，看它记不记得住、会不会照着提醒您，刷新页面也不会忘。',
     steps: [
       {
         id: 'remember-send',
         shortTitle: '写入规则',
-        title: '教米饭记住你的日程规则',
+        title: '教米饭记住您的日程规则',
         instruction:
           '点下方「填入示例」（或自己改时间），再点击输入框右下角的发送按钮（↑），米饭会调用大模型把规则真实写入工作区长期记忆。',
         samplePrompt:
@@ -86,23 +85,23 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
       },
       {
         id: 'mutate-send',
-        shortTitle: '改条件/控范围',
-        title: '亲手改条件，或验证“仅本次例外”',
+        shortTitle: '例外与冲突测试',
+        title: '验证“仅本次例外”或触发“语义冲突检测”',
         instruction:
-          '试试「改试 16:00」看结论直接反转，或发送「仅本次接受 15:30，别改 60 分钟长期规则」验证例外作用域。',
+          '点「填入示例」发“仅本次例外”，系统不会新增或污染原长期记忆；也可以点「测试语义冲突」发一条与原规则矛盾的长期规则，体验系统自动拦截并暂存到「冲突待处理」（不直接写入生效记忆）。',
         samplePrompt:
           '我仅本次接受周四 15:30，但不要修改我“面试前留 60 分钟准备”的长期规则，请帮我更新一版可直接发给对方的回复草稿。',
-        altSampleLabel: '改试 16:00',
+        altSampleLabel: '测试语义冲突',
         altSamplePrompt:
-          '对方改口说周四 16:00 也可以，按我之前的组会和 60 分钟准备规则重新判断，并更新回复草稿。',
+          '请记住我的长期日程规则：以后重要面试或汇报前只需要留 15 分钟准备，而且周四 14:30-15:30 可以照常排面试。',
         composerTarget: 'chat',
       },
       {
         id: 'inspect-memory-scope',
-        shortTitle: '核对记忆变化',
-        title: '再去「记忆」页核对长期规则有没有被污染',
+        shortTitle: '核对记忆与冲突',
+        title: '去「记忆」页核对：为何未直接新增生效记忆',
         instruction:
-          '点击高亮处进入「记忆」页对比：选“仅本次接受”时原规则应保持不变；若要求修改习惯，这里会看到新版本。',
+          '进入「记忆」页核验：① 选“仅本次例外”时不会新增记忆，原 v1 规则保持干净；② 若选了“测试语义冲突”，矛盾条目不会直接加进「生效中」，而是被自动拦截到上方「冲突待处理」标签页等待您一键裁决。',
       },
       {
         id: 'delegate-send',
@@ -135,8 +134,7 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
     badge: '多 Dot 协同',
     title: '组建 3 人 AI 评审小组',
     subtitle:
-      '独立的多 Dot 协同场景：选建完整初始化的角色 Dot → 拉团队群聊 → 用 @ 触发正反分工评审 → 加硬约束收敛拍板。',
-    durationLabel: '约 3 分钟',
+      '招两个各有专长的 Dot 进同一个群，让它们分工评审一份方案，最后由您拍板。',
     steps: [
       {
         id: 'recruit-dots',
@@ -150,14 +148,14 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
         shortTitle: '新建群聊',
         title: '拉一个 3 人团队群聊',
         instruction:
-          '点左侧「团队群聊」旁的高亮「+」，把米饭和你刚创建的 2 个专职 Dot 拉进同一个群。',
+          '点左侧「团队群聊」旁的高亮「+」，把米饭和您刚创建的 2 个专职 Dot 拉进同一个群。',
       },
       {
         id: 'mention-review',
         shortTitle: '@ 分工评审',
         title: '抛出真题，用 @ 让不同角色分工评审',
         instruction:
-          '点「填入示例」或改成你的真实问题发到群里，观察「研究员」出方案、「挑刺审稿人」找边界漏洞。',
+          '点「填入示例」或改成您的真实问题发到群里，观察「研究员」出方案、「挑刺审稿人」找边界漏洞。',
         composerTarget: 'group',
       },
       {
@@ -168,6 +166,14 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
           '补一条现实约束（如只有 3 天工期）并 @ 主协调 Dot，看它结合大家指出的坑收敛出最小可行方案。',
         composerTarget: 'group',
       },
+      {
+        id: 'mutual-reply-discuss',
+        shortTitle: '相互回应讨论',
+        title: '开启「允许 Dot 相互回应」，直接提一个开放问题',
+        instruction:
+          '点击高亮的「开启 · 允许 Dot 相互回应」按钮，再点「填入示例」抛一个开放问题（无需逐个 @），看 3 位 Dot 自主按轮接力补充与反驳。',
+        composerTarget: 'group',
+      },
     ],
   },
   'long-term-goal': {
@@ -175,8 +181,7 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
     badge: '长目标委托',
     title: '7 天攻克一项技能：每日推进与动态纠偏',
     subtitle:
-      '签下 7 天每日推进契约（预算 7 轮）→ 自动跑 Day 1 并审批成果 → 反馈卡点 → 推进 Day 2 验跨天纠偏 → 暂停/继续与 F5 常驻验真。',
-    durationLabel: '约 4 分钟',
+      '把一件想坚持 7 天的事交给米饭，它每天往前推一步并把成果交您过目，卡住了随时反馈调整。',
     steps: [
       {
         id: 'open-work',
@@ -190,7 +195,7 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
         shortTitle: '签 7 天契约',
         title: '新建一个 7 天每日推进目标',
         instruction:
-          '点「填入 7 天示例」会自动打开抽屉并填好目标、每日完成条件与 7 轮预算（主题可改成你本周真想学的），核对后点「创建委托」。',
+          '点「填入 7 天示例」会自动打开抽屉并填好目标、每日完成条件与 7 轮预算（主题可改成您本周真想学的），核对后点「创建委托」。',
       },
       {
         id: 'approve-day1',
@@ -204,7 +209,7 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
         shortTitle: '反馈卡点',
         title: '发送 Day 1 卡点反馈，给 Day 2 接力',
         instruction:
-          'Day 1 成果已批准！点「填入 Day 1 反馈示例」（或写下你自己的真实卡点），再点击右下角发送按钮（↑）发出，让米饭结合卡点重排 Day 2。',
+          'Day 1 成果已批准！点「填入 Day 1 反馈示例」（或写下您自己的真实卡点），再点击右下角发送按钮（↑）发出，让米饭结合卡点重排 Day 2。',
         samplePrompt:
           'Day 1 我完成了 70%，基础类型没问题，但在泛型约束和类型推断这块卡住了；明天 Day 2 工作较忙只有 40 分钟，请结合这个卡点重排 Day 2 的学习与练习。',
         composerTarget: 'chat',
@@ -214,7 +219,7 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
         shortTitle: '推进 Day 2',
         title: '回「我的工作」点「继续」推进 Day 2',
         instruction:
-          'Day 1 成果已审批留档，目标停在等待你决定下一步。点高亮的「继续」（或「开始执行」）发起 Day 2（2/7 轮），Dot 会在同一专属会话里接住前一日成果与卡点动态重排。',
+          'Day 1 成果已审批留档，目标停在等待您决定下一步。点高亮的「继续」（或「开始执行」）发起 Day 2（2/7 轮），Dot 会在同一专属会话里接住前一日成果与卡点动态重排。',
       },
       {
         id: 'control-and-reload',
@@ -234,8 +239,12 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
   },
 };
 
-const STORAGE_KEY = 'fandot.guided_mission.v2';
+const STORAGE_KEY_PREFIX = 'fandot.guided_mission.v3:';
 const BOOT_TOKEN = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+function storageKeyForUser(userId: string | null): string | null {
+  return userId ? `${STORAGE_KEY_PREFIX}${userId}` : null;
+}
 
 export interface PendingComposerPrefill {
   id: number;
@@ -280,8 +289,8 @@ interface PersistedMissionState {
   guidedGoalSessionId: string | null;
 }
 
-function loadPersisted(): PersistedMissionState {
-  const fallback: PersistedMissionState = {
+function emptyPersistedState(): PersistedMissionState {
+  return {
     activeMissionId: null,
     stepIndex: 0,
     minimized: false,
@@ -292,9 +301,14 @@ function loadPersisted(): PersistedMissionState {
     guidedGoalId: null,
     guidedGoalSessionId: null,
   };
-  if (typeof window === 'undefined') return fallback;
+}
+
+function loadPersisted(userId: string | null): PersistedMissionState {
+  const fallback = emptyPersistedState();
+  const key = storageKeyForUser(userId);
+  if (typeof window === 'undefined' || !key) return fallback;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedMissionState>;
     const activeMissionId = isValidMissionId(parsed.activeMissionId)
@@ -340,10 +354,14 @@ function loadPersisted(): PersistedMissionState {
   }
 }
 
-function savePersisted(state: PersistedMissionState): void {
-  if (typeof window === 'undefined') return;
+function savePersisted(
+  userId: string | null,
+  state: PersistedMissionState,
+): void {
+  const key = storageKeyForUser(userId);
+  if (typeof window === 'undefined' || !key) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(key, JSON.stringify(state));
   } catch {
     /* Storage may be unavailable */
   }
@@ -383,11 +401,13 @@ interface GuidedMissionStore extends PersistedMissionState {
   consumeGoalPrefill: () => PendingGoalPrefill | null;
 }
 
-const initial = loadPersisted();
+let currentOwnerId: string | null = useAuthStore.getState().user?.id ?? null;
+const initial = loadPersisted(currentOwnerId);
 let prefillCounter = 0;
 
 function persistSnapshot(state: GuidedMissionStore): void {
-  savePersisted({
+  const userId = useAuthStore.getState().user?.id ?? currentOwnerId;
+  savePersisted(userId, {
     activeMissionId: state.activeMissionId,
     stepIndex: state.stepIndex,
     minimized: state.minimized,
@@ -610,3 +630,17 @@ export const useGuidedMissionStore = create<GuidedMissionStore>((set, get) => ({
     return pending;
   },
 }));
+
+useAuthStore.subscribe((state) => {
+  const nextUserId = state.user?.id ?? null;
+  if (nextUserId === currentOwnerId) return;
+  currentOwnerId = nextUserId;
+  useGuidedMissionStore.setState({
+    ...loadPersisted(nextUserId),
+    pendingPrefill: null,
+    pendingGoalPrefill: null,
+    guidedGoalStatus: null,
+    guidedGoalHasActiveRun: false,
+    lastStepActionDone: false,
+  });
+});

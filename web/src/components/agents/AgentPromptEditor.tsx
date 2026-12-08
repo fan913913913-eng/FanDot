@@ -99,11 +99,6 @@ export function AgentPromptEditor({
               onSelect={() => onModeChange('replace')}
             />
           </div>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            主动模式始终使用智能体配置与 FanDot
-            运行规则组成的独立系统提示词，不继承 Assistant 导向的 Claude Code
-            默认提示词；此选项仅影响 Assistant 模式。
-          </p>
         </fieldset>
 
         <div className="grid gap-4 lg:grid-cols-[190px_minmax(0,1fr)]">
