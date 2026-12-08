@@ -43,6 +43,7 @@ import {
   parkDiscussionTurn,
   pendingDiscussionTurn,
   prepareDiscussionTurn,
+  retryInvalidDiscussionTurn,
   settleDiscussionTurn,
 } from './discussion-store.js';
 import { BotGroupError } from './protocol.js';
@@ -277,7 +278,23 @@ export class GroupDiscussionService {
       this.jobs.get(id)!.dirty = true;
       return;
     }
-    if (settleDiscussionTurn(turn.id)) {
+    let settled: boolean;
+    try {
+      settled = settleDiscussionTurn(turn.id);
+    } catch (error) {
+      if (
+        !(error instanceof BotGroupError) ||
+        error.code !== 'GROUP_DISCUSSION_INVALID_DECISION' ||
+        !retryInvalidDiscussionTurn(turn.id)
+      )
+        throw error;
+      // The unparseable answer is fenced; the same Dot is asked again.
+      this.activatedInputs.delete(turn.id);
+      this.notify(run.group_id);
+      this.jobs.get(id)!.dirty = true;
+      return;
+    }
+    if (settled) {
       this.activatedInputs.delete(turn.id);
       this.notify(run.group_id);
       if (getDiscussion(id)?.status === 'running')

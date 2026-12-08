@@ -3,6 +3,7 @@ import {
   discussionOutputContract,
   parseDiscussionDecision,
   readFrozenDiscussionContract,
+  salvageDiscussionDecision,
 } from '../src/bot-groups/discussion-protocol.js';
 
 const peer = '11111111-1111-4111-8111-111111111111';
@@ -264,4 +265,32 @@ test('empty model output has a distinct actionable failure', () => {
   expect(() => parseDiscussionDecision('  ', 'coordinator', 2)).toThrow(
     'GROUP_DISCUSSION_EMPTY_MODEL_OUTPUT',
   );
+});
+
+test('salvage keeps only public text and never restores control authority', () => {
+  expect(
+    salvageDiscussionDecision('我觉得应该先砍掉自动同步。', 'speaker'),
+  ).toEqual({ action: 'reply', message: '我觉得应该先砍掉自动同步。' });
+  expect(
+    salvageDiscussionDecision(
+      JSON.stringify({ action: 'reply', message: 'Text', tools: ['shell'] }),
+      'speaker',
+    ),
+  ).toEqual({ action: 'reply', message: 'Text' });
+  expect(
+    salvageDiscussionDecision(
+      JSON.stringify({ version: 2, public_message: '结论：用一个队列。' }),
+      'coordinator',
+    ),
+  ).toEqual({ action: 'finish', summary: '结论：用一个队列。' });
+  // A speaker selection, relay or delegation request carries no public text and
+  // must never be recovered as authority.
+  for (const text of [
+    JSON.stringify({ action: 'speak', profileId: peer }),
+    JSON.stringify({ action: 'delegate', work: { target_profile_id: peer } }),
+    '{"action":"reply","message":"截断',
+    '[1,2,3]',
+    '   ',
+  ])
+    expect(salvageDiscussionDecision(text, 'coordinator')).toBeUndefined();
 });

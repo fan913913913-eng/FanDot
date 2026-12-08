@@ -408,10 +408,19 @@ export function GoalsPage() {
   async function changeStatus(status: GoalStatus) {
     if (!goal) return;
     await mutate(async () => {
-      await api.patch(`/api/goals/${goal.id}`, {
-        expected_revision: goal.revision,
-        status,
-      });
+      const patch = (revision: number) =>
+        api.patch(`/api/goals/${goal.id}`, { expected_revision: revision, status });
+      try {
+        await patch(goal.revision);
+      } catch (err) {
+        // A running Goal advances its own revision; retry once against the
+        // current one instead of making the user click again.
+        if ((err as ApiError).body?.code !== 'GOAL_REVISION_CONFLICT') throw err;
+        const fresh = await api.get<Detail>(
+          `/api/goals/${encodeURIComponent(goal.id)}`,
+        );
+        await patch(fresh.goal.revision);
+      }
       if (status === 'completed') {
         const wasLongTermMission =
           useGuidedMissionStore.getState().activeMissionId === 'long-term-goal';

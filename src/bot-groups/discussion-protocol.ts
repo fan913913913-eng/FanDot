@@ -204,6 +204,47 @@ export function parseDiscussionDecision(
   }
 }
 
+/** Last resort after a reply fails strict validation: keep only the model's own
+ * public text and drop every control field. A salvaged decision never selects a
+ * speaker, relays, delegates or requests a tool. */
+export function salvageDiscussionDecision(
+  text: string,
+  role: Role,
+):
+  | { action: 'reply'; message: string }
+  | { action: 'finish'; summary: string }
+  | undefined {
+  const clean = text
+    .trim()
+    .replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/, '$1')
+    .trim();
+  if (!clean) return undefined;
+  let publicText: string | undefined;
+  try {
+    const value = parseModelJson(clean);
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+      return undefined;
+    const fields = value as Record<string, unknown>;
+    for (const key of ['public_message', 'message', 'summary', 'question']) {
+      const candidate = fields[key];
+      if (typeof candidate === 'string' && candidate.trim()) {
+        publicText = candidate.trim();
+        break;
+      }
+    }
+  } catch {
+    // Not JSON at all: the Dot answered in prose. Truncated or otherwise broken
+    // JSON is never published as a public message.
+    if (clean.startsWith('{') || clean.startsWith('[')) return undefined;
+    publicText = clean;
+  }
+  if (!publicText) return undefined;
+  const bounded = publicText.slice(0, 12000);
+  return role === 'coordinator'
+    ? { action: 'finish', summary: bounded }
+    : { action: 'reply', message: bounded };
+}
+
 const FrozenContextSchema = z
   .object({
     canonical_through_seq: z.number().int().nonnegative(),

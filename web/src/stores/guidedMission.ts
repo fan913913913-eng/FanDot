@@ -141,7 +141,7 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
         shortTitle: '选建 Dot',
         title: '创建 2 个专职 Dot（模板已配齐）',
         instruction:
-          '点左侧高亮的「+」打开新建面板，直接点选已完整初始化的「研究员」和「挑刺审稿人」创建即可。',
+          '点左侧高亮的「+」打开新建面板，从已完整初始化的角色模板里自己挑 2 个创建即可。',
       },
       {
         id: 'create-group',
@@ -155,7 +155,7 @@ export const GUIDED_MISSIONS: Record<GuidedMissionId, GuidedMissionDef> = {
         shortTitle: '@ 分工评审',
         title: '抛出真题，用 @ 让不同角色分工评审',
         instruction:
-          '点「填入示例」或改成您的真实问题发到群里，观察「研究员」出方案、「挑刺审稿人」找边界漏洞。',
+          '点「填入示例」或改成您的真实问题发到群里，观察您选的 Dot 各自出方案、找边界漏洞。',
         composerTarget: 'group',
       },
       {

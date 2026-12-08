@@ -382,6 +382,28 @@ test('dense continuation freezes the full input within budget and retries the sa
   expect(discussions.prepareDiscussionTurn(run.id, f.provision)).toEqual(turn);
   expect(turn.payload).not.toContain('NEW_CONSTRAINT_AFTER_FREEZE');
 });
+test('an unparseable answer is retried once for the same Dot and never twice', () => {
+  const f = fixture();
+  const turn = discussions.prepareDiscussionTurn(f.run.id, f.provision)!;
+  expect(discussions.retryInvalidDiscussionTurn(turn.id)).toBe(true);
+  expect(discussions.discussionTurns(f.run.id)[0]).toMatchObject({
+    id: turn.id,
+    state: 'cancelled',
+    result_message_id: null,
+  });
+  const retried = discussions.prepareDiscussionTurn(f.run.id, f.provision)!;
+  expect(retried.id).not.toBe(turn.id);
+  expect(retried.request_id).not.toBe(turn.request_id);
+  expect(retried.profile_id).toBe(turn.profile_id);
+  const contract = JSON.parse(JSON.parse(retried.payload).content)
+    .speaker_contract;
+  expect(contract.output_schema).toContain('could not be parsed');
+  // The second failure cannot open a third turn for the same Session.
+  expect(discussions.retryInvalidDiscussionTurn(retried.id)).toBe(false);
+  expect(discussions.pendingDiscussionTurn(retried.session_id)?.id).toBe(
+    retried.id,
+  );
+});
 test('stable Session association, exact input binding and monotonic run/turn model budgets', () => {
   const f = fixture(1);
   const first = discussions.prepareDiscussionTurn(f.run.id, f.provision)!;

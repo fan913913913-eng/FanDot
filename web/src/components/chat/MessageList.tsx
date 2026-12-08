@@ -754,9 +754,9 @@ export function MessageList({
           {timelineMessages.length === 0 && !loading && (
             <div
               data-hc-empty-state
-              className="conversation-greeting flex flex-1 items-center justify-center py-4"
+              className="conversation-greeting flex flex-1 items-center justify-center py-3"
             >
-              <div className="w-full space-y-5">
+              <div className="w-full space-y-4">
                 <div className="flex items-start gap-3.5">
                   {agentProfileId ? (
                     <BotIdentityAvatar
@@ -826,10 +826,10 @@ export function MessageList({
                 </div>
 
                 {!agentId && (
-                  <div className="space-y-5">
+                  <div className="space-y-4">
                     <div
                       aria-label="跟着提示亲手体验"
-                      className="space-y-2.5"
+                      className="space-y-2"
                     >
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <span className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -846,11 +846,7 @@ export function MessageList({
                         visible={showExperienceCallout && !activeMissionId}
                         onDismiss={() => setShowExperienceCallout(false)}
                       />
-                      <div
-                        className={`grid gap-3.5 ${
-                          goalsEnabled ? 'md:grid-cols-3' : 'md:grid-cols-2'
-                        }`}
-                      >
+                      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
                         {(
                           goalsEnabled
                             ? ([
@@ -906,7 +902,7 @@ export function MessageList({
                                 setShowExperienceCallout(false);
                                 startMission(missionId);
                               }}
-                              className={`group flex min-h-11 flex-col items-start justify-between gap-2.5 rounded-xl border p-4 text-left shadow-card transition-all hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
+                              className={`group flex min-h-11 flex-col items-start justify-between gap-2 rounded-xl border p-3.5 text-left shadow-card transition-all hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer ${
                                 isRunningMission
                                   ? tone.cardActive
                                   : tone.cardIdle
@@ -958,7 +954,7 @@ export function MessageList({
                       <div className="text-xs font-medium text-muted-foreground">
                         常用工作入口
                       </div>
-                      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
                         <button
                           type="button"
                           onClick={() =>

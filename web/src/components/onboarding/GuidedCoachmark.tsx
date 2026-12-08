@@ -11,7 +11,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   CheckCircle2,
   ClipboardEdit,
   Compass,
@@ -359,18 +358,14 @@ export function GuidedCoachmark() {
   ]);
 
   // Resolve user's real Dots for Route B
-  const { defaultDotName, specialistDots, hasResearcher, hasReviewer } =
-    useMemo(() => {
-      const def = profiles.find((p) => p.is_default);
-      const nonDefault = profiles.filter((p) => !p.is_default);
-      const names = new Set(profiles.map((p) => p.name.trim()));
-      return {
-        defaultDotName: def ? getAgentProfileDisplayName(def.name) : '米饭',
-        specialistDots: nonDefault,
-        hasResearcher: names.has('研究员'),
-        hasReviewer: names.has('挑刺审稿人'),
-      };
-    }, [profiles]);
+  const { defaultDotName, specialistDots } = useMemo(() => {
+    const def = profiles.find((p) => p.is_default);
+    const nonDefault = profiles.filter((p) => !p.is_default);
+    return {
+      defaultDotName: def ? getAgentProfileDisplayName(def.name) : '米饭',
+      specialistDots: nonDefault,
+    };
+  }, [profiles]);
 
   // Auto-advance Route B Step 1 -> Step 2 once user has >= 2 specialist Dots and dialog is closed
   useEffect(() => {
@@ -712,7 +707,7 @@ export function GuidedCoachmark() {
                 selectors: ['[data-guide-anchor="quick-dot-presets"]'],
                 placement: 'right',
                 title: '第 1 步：点选一个角色模板',
-                body: '点高亮的「研究员」或「挑刺审稿人」，身份、风格、工作流与工具规范会自动配齐。',
+                body: '点高亮的任意一个角色模板，身份、风格、工作流与工具规范会自动配齐。',
               };
             }
             if (!quickDotState.avatar) {
@@ -740,7 +735,7 @@ export function GuidedCoachmark() {
             ],
             placement: 'right',
             title: `点「+」招募专职 Dot（${Math.min(specialistDots.length, 2)}/2）`,
-            body: '点左侧高亮的「+」（或下方快捷按钮），直接选用已初始化完整的「研究员」和「挑刺审稿人」创建 2 个专职 Dot。',
+            body: '点左侧高亮的「+」（或下方快捷按钮）打开新建面板，自己从已初始化完整的角色模板里挑 2 个创建。',
           };
 
         case 'create-group':
@@ -1518,44 +1513,14 @@ export function GuidedCoachmark() {
           {activeMissionId === 'team-collab' &&
             step.id === 'recruit-dots' &&
             !quickDotState.open && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => quickBot?.showPreset('研究员')}
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                    hasResearcher
-                      ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-primary text-primary-foreground hover:bg-primary/90'
-                  }`}
-                >
-                  {hasResearcher ? (
-                    <Check className="size-3.5" />
-                  ) : (
-                    <Plus className="size-3.5" />
-                  )}
-                  <span>{hasResearcher ? '已有研究员' : '选「研究员」'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => quickBot?.showPreset('挑刺审稿人')}
-                  className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                    hasReviewer
-                      ? 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                      : hasResearcher
-                        ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                        : 'border border-border bg-surface text-foreground hover:bg-surface-hover'
-                  }`}
-                >
-                  {hasReviewer ? (
-                    <Check className="size-3.5" />
-                  ) : (
-                    <Plus className="size-3.5" />
-                  )}
-                  <span>
-                    {hasReviewer ? '已有审稿人' : '选「挑刺审稿人」'}
-                  </span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => quickBot?.show()}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 cursor-pointer"
+              >
+                <Plus className="size-3.5" />
+                <span>打开新建面板选 Dot</span>
+              </button>
             )}
 
           {activeMissionId === 'team-collab' &&
