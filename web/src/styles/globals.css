@@ -235,6 +235,13 @@ html.font-anthropic .font-mono {
 html {
   height: 100%;
   overflow: hidden;
+  /* The layout is rem-based, so the root size decides how large every card,
+     input and dialog renders. Without a fixed root, a browser's default
+     font-size setting (Chrome 外观 → 字体大小) or an in-app browser's text
+     autosizing inflates the whole UI and pushes content off screen. */
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   /* 声明式禁双指缩放（替代全局非 passive touchmove 监听）：
      允许单指平移滚动，pinch-zoom 不在允许列表内即被浏览器拦截。 */
   touch-action: pan-x pan-y;
