@@ -136,7 +136,7 @@ function requireHomeWorkspace(workspaceJid: string): void {
   if (!row) {
     throw new OwnerProfileStoreError(
       'not_home_workspace',
-      'Miniclaw Owner Profile is available only in the owner Home Workspace',
+      '米饭 Owner Profile is available only in the owner Home Workspace',
     );
   }
 }
@@ -653,7 +653,7 @@ export function skipMiniclawOwnerIntroduction(input: {
     ) {
       throw new OwnerProfileStoreError(
         'revision_conflict',
-        'Miniclaw onboarding revision conflict',
+        '米饭 onboarding revision conflict',
         { currentRevision: row.revision },
       );
     }

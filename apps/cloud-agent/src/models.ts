@@ -17,7 +17,7 @@ export type ModelEnvironment = AuthorityEnvironment & {
   MODEL_SERVICE?: Fetcher;
 };
 // Administrative PoC uses one deployment-bound model. Product mode instead
-// proxies through live MiniClaw authority; no vendor credential enters the DO.
+// proxies through live 米饭 authority; no vendor credential enters the DO.
 export function createCloudModels(
   env: ModelEnvironment,
   binding: SessionBinding,
@@ -160,7 +160,7 @@ export function createCloudModels(
   models.setProvider(
     createProvider({
       id,
-      name: 'MiniClaw Cloud configured model',
+      name: '米饭 Cloud configured model',
       models: [model],
       baseUrl: model.baseUrl,
       api: {
@@ -195,7 +195,7 @@ export function createCloudModels(
       },
       auth: {
         apiKey: {
-          name: 'MiniClaw Cloud configured credential',
+          name: '米饭 Cloud configured credential',
           resolve: async () => {
             // Managed requests admit at the custom fetch boundary, where the
             // native invocation's abort signal is available for checkpoint-safe

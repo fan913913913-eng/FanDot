@@ -13,7 +13,7 @@ import {
 
 /**
  * Native Claude Code capability directories that belong to the user config
- * layer. Skills stay out of this list because Miniclaw governs them with an
+ * layer. Skills stay out of this list because 米饭 governs them with an
  * independent, per-Agent policy.
  */
 export const HOST_CLAUDE_NATIVE_DIRECTORIES = [
@@ -48,7 +48,7 @@ export interface ClaudeContextPlanArgs {
   groupSessionsDir?: string;
   /**
    * Explicit Agent policy opt-in for the administrator's native ~/.claude
-   * context. Managed Miniclaw skills are resolved independently below.
+   * context. Managed 米饭 skills are resolved independently below.
    */
   includeHostClaudeContext?: boolean;
   /** Host ~/.claude/skills policy, independent of CLAUDE.md/rules. */
@@ -168,7 +168,7 @@ function mergeSettings(
 
 /**
  * Load the complete native user settings layer in Claude Code precedence
- * order. The caller applies Miniclaw's required env and effective MCP policy
+ * order. The caller applies 米饭's required env and effective MCP policy
  * afterward, so enabling native context cannot bypass those explicit controls.
  */
 export function loadHostClaudeSettings(
@@ -183,7 +183,7 @@ export function loadHostClaudeSettings(
       if (isPlainRecord(parsed)) merged = mergeSettings(merged, parsed);
     } catch {
       // Invalid native settings are surfaced by Claude Code when used
-      // directly. Miniclaw skips the invalid layer to keep startup usable.
+      // directly. 米饭 skips the invalid layer to keep startup usable.
     }
   }
   return merged;

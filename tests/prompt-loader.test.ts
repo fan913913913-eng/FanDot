@@ -111,7 +111,7 @@ describe('prompts/ files', () => {
     );
   });
 
-  test('built-in Miniclaw identity and one-shot owner bootstrap are explicit', () => {
+  test('built-in 米饭 identity and one-shot owner bootstrap are explicit', () => {
     const identity = fs.readFileSync(
       path.join(PROMPTS_DIR, 'identity.miniclaw.md'),
       'utf-8',
@@ -121,7 +121,7 @@ describe('prompts/ files', () => {
       'utf-8',
     );
 
-    expect(identity).toContain('你是 **Miniclaw**');
+    expect(identity).toContain('你是 **米饭**');
     expect(identity).toContain('AgentProfile');
     expect(identity).toContain('Home Workspace');
     expect(identity).toContain('Agent Builder');

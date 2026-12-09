@@ -912,7 +912,7 @@ export function initDatabase(): void {
     );
   `);
 
-  // v65 -> v66: Miniclaw Owner Profile remains a reserved Workspace Memory
+  // v65 -> v66: 米饭 Owner Profile remains a reserved Workspace Memory
   // item; this table tracks only its one-shot onboarding lifecycle. Duplicate
   // legacy items must be reconciled before the reserved-key unique index is
   // installed.
@@ -1339,7 +1339,7 @@ export function initDatabase(): void {
   ensureColumn('scheduled_tasks', 'deleted_at', 'TEXT');
   // v62 -> v63: a task stored only the workspace-level `chat_jid`, so execution
   // had to re-derive its target and fell back to "any group in this folder,
-  // preferring web:". Capture the concrete delivery route instead — Miniclaw's
+  // preferring web:". Capture the concrete delivery route instead — 米饭's
   // JID already encodes provider, external chat, channel account and Feishu
   // thread/root, so one column carries the whole binding. Existing rows are
   // backfilled from `chat_jid`, which is exactly the route they used before.
@@ -1396,7 +1396,7 @@ export function initDatabase(): void {
   ensureColumn('registered_groups', 'owner_im_id', 'TEXT');
   ensureColumn('registered_groups', 'owner_claim_source', 'TEXT');
   // Existing owner anchors predate provenance and may include credentials that
-  // were transferred between Miniclaw users. Keep them usable for legacy
+  // were transferred between 米饭 users. Keep them usable for legacy
   // owner-only commands, but never let an ordinary DM silently turn them into
   // Agent Builder trust; the user must re-pair or configure the owner in Web.
   db.prepare(
@@ -2017,7 +2017,7 @@ export function initDatabase(): void {
 
   // v39 → v40: Track the top-level AgentProfile identity used by each Claude
   // session. When a profile prompt changes, callers can detect the hash mismatch
-  // and start a fresh SDK session without losing Miniclaw message history.
+  // and start a fresh SDK session without losing 米饭 message history.
   ensureColumn('sessions', 'agent_profile_id', 'TEXT');
   ensureColumn('sessions', 'identity_hash', 'TEXT');
   ensureColumn('sessions', 'agent_profile_version', 'INTEGER');
@@ -2038,7 +2038,7 @@ export function initDatabase(): void {
     "TEXT NOT NULL DEFAULT '{}'",
   );
   // v46 → v47: profile-level avatar overrides. Null means inherit the
-  // globally configured main Miniclaw avatar.
+  // globally configured main 米饭 avatar.
   ensureColumn('agent_profiles', 'avatar_emoji', 'TEXT');
   ensureColumn('agent_profiles', 'avatar_color', 'TEXT');
   ensureColumn('agent_profiles', 'avatar_url', 'TEXT');
@@ -2370,7 +2370,7 @@ export function initDatabase(): void {
   // rows predate event IDs, so each row becomes one explicitly marked legacy
   // event; we do not guess which old model rows belonged to the same run.
   // v55 -> v56: Kaboo-compatible reasoning is a fifth, independently visible
-  // token class. Historical Miniclaw rows kept Claude thinking folded into
+  // token class. Historical 米饭 rows kept Claude thinking folded into
   // output, so they remain reasoning=0 rather than being guessed retroactively.
   ensureColumn(
     'usage_records',
@@ -4221,7 +4221,7 @@ export function getUsageAnalytics(filters: UsageQueryFilters): {
         ? `COALESCE(
             (SELECT a.name FROM agents a WHERE a.id = r.agent_id LIMIT 1),
             (SELECT ap.name FROM agent_profiles ap WHERE ap.id = r.agent_id LIMIT 1),
-            CAST(r.agent_id AS TEXT), 'Miniclaw')`
+            CAST(r.agent_id AS TEXT), '米饭')`
         : column === 'group_folder'
           ? `COALESCE(
               (SELECT rg.name FROM registered_groups rg
@@ -8914,7 +8914,7 @@ export function commitAgentBuilderDraft(
 }
 
 const DEFAULT_AGENT_PROFILE_NAME = '米饭';
-const LEGACY_DEFAULT_AGENT_PROFILE_NAMES = ['Default Agent'];
+const LEGACY_DEFAULT_AGENT_PROFILE_NAMES = ['Default Agent', 'Miniclaw', 'MiniClaw'];
 
 export function getOrCreateDefaultAgentProfile(userId: string): AgentProfile {
   const existing = db
@@ -9359,7 +9359,7 @@ export function assignWorkspaceAgentProfile(
       const defaultProfile = getOrCreateDefaultAgentProfile(home.created_by);
       if (profileId !== defaultProfile.id) {
         throw new Error(
-          'Home Workspace must remain bound to the built-in Miniclaw Agent',
+          'Home Workspace must remain bound to the built-in 米饭 Agent',
         );
       }
     }

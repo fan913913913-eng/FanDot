@@ -36,7 +36,7 @@ export type WorkspaceMemorySourceType =
   | 'scheduled_task'
   | 'migration';
 
-/** One durable Home Workspace fact completes Miniclaw's first-wake ritual. */
+/** One durable Home Workspace fact completes 米饭's first-wake ritual. */
 export const MINICLAW_OWNER_PREFERRED_ADDRESS_CANONICAL_KEY =
   'miniclaw.owner.preferred_address';
 const MINICLAW_OWNER_PROFILE_MEMORY_NAMESPACE = 'miniclaw.owner-profile';
@@ -188,7 +188,7 @@ function rejectReservedCanonicalKey(value: string | null | undefined): void {
   if (!isReservedCanonicalKey(value)) return;
   throw new WorkspaceMemoryStoreError(
     'reserved_canonical_key',
-    'This canonical key is owned by the Miniclaw Owner Profile service',
+    'This canonical key is owned by the 米饭 Owner Profile service',
   );
 }
 
@@ -353,7 +353,7 @@ function rejectReservedMemoryItem(item: WorkspaceMemoryItem): void {
   if (!isReservedMemoryItem(item)) return;
   throw new WorkspaceMemoryStoreError(
     'reserved_canonical_key',
-    'This memory item is owned by the Miniclaw Owner Profile service',
+    'This memory item is owned by the 米饭 Owner Profile service',
   );
 }
 
@@ -821,7 +821,7 @@ export function enforceMiniclawOwnerAddressCanonicalInvariant(): void {
 /**
  * Remove every memory artifact for a deleted workspace explicitly.
  *
- * Miniclaw may temporarily disable SQLite foreign-key enforcement when a
+ * 米饭 may temporarily disable SQLite foreign-key enforcement when a
  * legacy installation contains unrelated FK orphans. Deletion therefore must
  * not rely on ON DELETE CASCADE: leaving the store behind would let a future
  * workspace that reuses the same JID inherit another owner's memory.
@@ -1070,7 +1070,7 @@ export function mutateMiniclawOwnerAddressMemory(input: {
       if (input.clear) {
         throw new WorkspaceMemoryStoreError(
           'revision_conflict',
-          'Miniclaw Owner Profile revision conflict',
+          '米饭 Owner Profile revision conflict',
           { currentRevision: 0, storeRevision: initialStore.revision },
         );
       }
@@ -1080,7 +1080,7 @@ export function mutateMiniclawOwnerAddressMemory(input: {
       ) {
         throw new WorkspaceMemoryStoreError(
           'revision_conflict',
-          'Miniclaw Owner Profile revision conflict',
+          '米饭 Owner Profile revision conflict',
           { currentRevision: 0, storeRevision: initialStore.revision },
         );
       }
@@ -1191,7 +1191,7 @@ export function mutateMiniclawOwnerAddressMemory(input: {
     ) {
       throw new WorkspaceMemoryStoreError(
         'revision_conflict',
-        'Miniclaw Owner Profile revision conflict',
+        '米饭 Owner Profile revision conflict',
         {
           currentRevision: current.revision,
           storeRevision: initialStore.revision,
@@ -1255,7 +1255,7 @@ export function mutateMiniclawOwnerAddressMemory(input: {
       const latest = requireItem(initialStore, current.id);
       throw new WorkspaceMemoryStoreError(
         'revision_conflict',
-        'Miniclaw Owner Profile revision conflict',
+        '米饭 Owner Profile revision conflict',
         {
           currentRevision: latest.revision,
           storeRevision: requireStore(input.workspaceJid).revision,

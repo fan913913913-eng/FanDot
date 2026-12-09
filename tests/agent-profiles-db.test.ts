@@ -72,7 +72,7 @@ describe('AgentProfile DB model', () => {
 
     expect(profiles).toHaveLength(1);
     expect(profiles[0].is_default).toBe(true);
-    expect(profiles[0].name).toBe('Miniclaw');
+    expect(profiles[0].name).toBe('米饭');
     expect(profiles[0].identity_prompt).toBe('');
     expect(profiles[0].include_claude_preset).toBe(true);
     expect(profiles[0].model_config_id).toBeNull();
@@ -87,7 +87,7 @@ describe('AgentProfile DB model', () => {
       mcp: { mode: 'inherit', ids: [] },
     });
     expect(profiles[0].identity_hash).toBe(
-      computeAgentProfileIdentityHash('', true, undefined, 'Miniclaw'),
+      computeAgentProfileIdentityHash('', true, undefined, '米饭'),
     );
   });
 
@@ -156,7 +156,7 @@ describe('AgentProfile DB model', () => {
     expect(legacy?.name).toBe('Default Agent');
 
     const migrated = listAgentProfilesForUser(userId)[0];
-    expect(migrated.name).toBe('Miniclaw');
+    expect(migrated.name).toBe('米饭');
     expect(migrated.version).toBe((legacy?.version ?? 0) + 1);
     expect(listAgentProfilePromptVersions(migrated.id, userId)).toHaveLength(1);
     expect(migrated.identity_hash).toBe(
@@ -164,7 +164,7 @@ describe('AgentProfile DB model', () => {
         migrated.identity_prompt,
         migrated.include_claude_preset,
         migrated.runtime_policy,
-        'Miniclaw',
+        '米饭',
       ),
     );
 
@@ -174,7 +174,7 @@ describe('AgentProfile DB model', () => {
     expect(listAgentProfilesForUser(userId)[0].name).toBe(custom?.name);
   });
 
-  test('keeps the current Miniclaw default name stable', () => {
+  test('renames the legacy Miniclaw default name to 米饭', () => {
     const userId = 'agent-profile-user-pre-rename';
     seedUser(userId);
     const original = listAgentProfilesForUser(userId)[0];
@@ -185,8 +185,8 @@ describe('AgentProfile DB model', () => {
     expect(legacy?.name).toBe('Miniclaw');
 
     const migrated = listAgentProfilesForUser(userId)[0];
-    expect(migrated.name).toBe('Miniclaw');
-    expect(migrated.version).toBe(legacy?.version);
+    expect(migrated.name).toBe('米饭');
+    expect(migrated.version).toBe((legacy?.version ?? 0) + 1);
   });
 
   test('ignores retired provider, model and tool policies when normalizing', () => {
@@ -254,7 +254,7 @@ describe('AgentProfile DB model', () => {
 
     expect(getWorkspaceAgentProfileId(home.folder)).toBe(builtIn.id);
     expect(() => assignWorkspaceAgentProfile(home.folder, custom.id)).toThrow(
-      'Home Workspace must remain bound to the built-in Miniclaw Agent',
+      'Home Workspace must remain bound to the built-in 米饭 Agent',
     );
 
     // Simulate a legacy database written before the invariant existed.

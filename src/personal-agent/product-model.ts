@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { EphemeralDeviceImages } from './ephemeral-device-images.js';
 import {
   createModels,
@@ -38,6 +40,51 @@ export type ProductModelAccess = {
    * Host execution role. Private and Goal Sessions keep the Host requirement. */
   allowContainerWorkspace?: boolean;
 };
+
+const PLATFORM_IDENTITY_PROMPT_PATH = path.join(
+  process.cwd(),
+  'container/agent-runner/prompts/identity.miniclaw.md',
+);
+let platformIdentityPromptCache: string | null = null;
+
+/** Built-in identity is code-owned, so the default Agent must carry it on every
+ * runtime. The Agent Runner loads the same file; Durable Sessions have no
+ * prompt plan and would otherwise answer identity questions from chat history. */
+function platformIdentityPrompt(): string {
+  if (platformIdentityPromptCache === null) {
+    try {
+      platformIdentityPromptCache = fs
+        .readFileSync(PLATFORM_IDENTITY_PROMPT_PATH, 'utf8')
+        .trim();
+    } catch {
+      platformIdentityPromptCache = '';
+    }
+  }
+  return platformIdentityPromptCache;
+}
+
+function profileInstructions(
+  profile:
+    | {
+        is_default?: boolean;
+        identity_prompt: string;
+        soul_prompt: string;
+        agents_prompt: string;
+        tools_prompt: string;
+      }
+    | undefined,
+): string {
+  if (!profile) return '';
+  return [
+    profile.is_default ? platformIdentityPrompt() : '',
+    profile.identity_prompt,
+    profile.soul_prompt,
+    profile.agents_prompt,
+    profile.tools_prompt,
+  ]
+    .filter((section) => section.trim())
+    .join('\n\n');
+}
 
 export function profileThinkingLevel(
   profile: { runtime_policy?: { reasoning?: { effort?: string } } } | undefined,
@@ -177,14 +224,7 @@ export function selectNewProductRuntime(
     const selected = productModelConfiguration(workspaceJid);
     if (selected.api !== 'openai-completions')
       throw new Error('Cloud currently requires OpenAI Completions');
-    const instructions = selected.profile
-      ? [
-          selected.profile.identity_prompt,
-          selected.profile.soul_prompt,
-          selected.profile.agents_prompt,
-          selected.profile.tools_prompt,
-        ].join('\n\n')
-      : '';
+    const instructions = profileInstructions(selected.profile);
     const capabilities: CloudToolCapability[] = [];
     if (
       process.env.MINICLAW_CLOUD_MEMORY === 'true' &&
@@ -288,7 +328,7 @@ export function createProductModels(
   };
   const auth = {
     apiKey: {
-      name: 'MiniClaw configured provider',
+      name: '米饭 configured provider',
       resolve: async () => {
         authorize();
         const current = productModelConfiguration(
@@ -301,7 +341,7 @@ export function createProductModels(
         const { config } = resolveProviderById(current.id, { required: true });
         return {
           auth: { apiKey: config.anthropicApiKey || config.anthropicAuthToken },
-          source: 'MiniClaw encrypted provider configuration',
+          source: '米饭 encrypted provider configuration',
         };
       },
     },
@@ -311,7 +351,7 @@ export function createProductModels(
     models.setProvider(
       createProvider({
         id,
-        name: 'MiniClaw configured model',
+        name: '米饭 configured model',
         baseUrl: selected.baseUrl,
         auth,
         models: [
@@ -334,7 +374,7 @@ export function createProductModels(
     models.setProvider(
       createProvider({
         id,
-        name: 'MiniClaw configured model',
+        name: '米饭 configured model',
         baseUrl: selected.baseUrl,
         auth,
         models: [{ ...common, api: 'anthropic-messages' }],
@@ -349,14 +389,7 @@ export function createProductModels(
     );
   // SDK requires numerical rates. These placeholders are NOT billing rates:
   // product projections explicitly report unpriced and never publish this zero cost.
-  const instructions = selected.profile
-    ? [
-        selected.profile.identity_prompt,
-        selected.profile.soul_prompt,
-        selected.profile.agents_prompt,
-        selected.profile.tools_prompt,
-      ].join('\n\n')
-    : '';
+  const instructions = profileInstructions(selected.profile);
   return {
     models,
     model: { provider: id, modelId: selected.modelId },

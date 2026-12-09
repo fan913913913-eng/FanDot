@@ -418,7 +418,7 @@ describe('Agent Builder runtime eligibility', () => {
         ...base,
         sourceProfileIsDefault: false,
       }),
-    ).toMatch(/main Miniclaw/);
+    ).toMatch(/main 米饭/);
     expect(
       getAgentBuilderRuntimeRejection({
         ...base,

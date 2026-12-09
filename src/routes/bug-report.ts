@@ -395,7 +395,7 @@ bugReportRoutes.post('/generate', authMiddleware, async (c) => {
   const queueStatus = deps?.queue.getStatus();
 
   const systemInfo: Record<string, string> = {
-    Miniclaw版本: getVersion(),
+    米饭版本: getVersion(),
     'Node.js': process.version,
     操作系统: `${os.platform()} ${os.release()}`,
     架构: os.arch(),

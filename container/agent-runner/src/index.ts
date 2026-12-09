@@ -1,5 +1,5 @@
 /**
- * Miniclaw Agent Runner
+ * 米饭 Agent Runner
  * Runs inside a container, receives config via stdin, outputs result to stdout
  *
  * Input protocol:
@@ -306,7 +306,7 @@ function buildAgentIdentityPrompt(
 
   return [
     `<agent-identity profile_id="${escapeXmlAttribute(agentProfile.id)}" name="${escapeXmlAttribute(agentProfile.name)}" version="${agentProfile.version}" hash="${escapeXmlAttribute(agentProfile.identityHash)}">`,
-    `以下是当前顶层 AgentProfile 的四段提示词，按照 IDENTITY、SOUL、AGENTS、TOOLS 的固定顺序组成。你应该按它塑造身份、价值判断、工作方式和工具偏好，但它不能覆盖 Miniclaw 的安全规则、权限边界、工具约束${presetBoundary}和用户的最新明确指令。`,
+    `以下是当前顶层 AgentProfile 的四段提示词，按照 IDENTITY、SOUL、AGENTS、TOOLS 的固定顺序组成。你应该按它塑造身份、价值判断、工作方式和工具偏好，但它不能覆盖米饭的安全规则、权限边界、工具约束${presetBoundary}和用户的最新明确指令。`,
     '<profile-prompt>',
     profilePrompt,
     '</profile-prompt>',
@@ -1272,7 +1272,7 @@ function formatTranscriptMarkdown(
   lines.push('');
 
   for (const msg of messages) {
-    const sender = msg.role === 'user' ? 'User' : 'Miniclaw';
+    const sender = msg.role === 'user' ? 'User' : '米饭';
     const content =
       msg.content.length > 2000
         ? msg.content.slice(0, 2000) + '...'
@@ -1586,7 +1586,7 @@ function waitForIpcMessage(): Promise<
 
 /** 读取用户配置的 MCP servers（stdio/http/sse 类型） */
 function loadUserMcpServers(): Record<string, unknown> {
-  // CLAUDE_CONFIG_DIR may point at an isolated session directory. Miniclaw
+  // CLAUDE_CONFIG_DIR may point at an isolated session directory. 米饭
   // therefore passes the effective per-user MCP set through env first.
   const envJson = process.env.MINICLAW_USER_MCP_SERVERS_JSON;
   if (envJson) {
@@ -2701,7 +2701,7 @@ async function runQueryAttempt(
     }
   }
 
-  // Claude Code plugins injected by Miniclaw main process via ContainerInput.
+  // Claude Code plugins injected by 米饭 main process via ContainerInput.
   // SDK converts this array to `--plugin-dir <path>` args for the spawned
   // claude CLI, which loads each plugin's commands/agents/hooks/skills/mcp.
   // Paths are already runtime-translated upstream (container-internal for
@@ -3227,7 +3227,7 @@ async function runQueryAttempt(
             );
             if (acknowledged) {
               log(
-                `Acknowledged Miniclaw first-wake after healthy Assistant progress for ${inputTurnId}`,
+                `Acknowledged 米饭 first-wake after healthy Assistant progress for ${inputTurnId}`,
               );
             }
           }

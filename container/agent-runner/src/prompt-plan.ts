@@ -157,7 +157,7 @@ export function buildMiniclawPromptPlan(
       scope: 'main',
       owner: 'platform',
       required: true,
-      condition: 'built-in default Miniclaw AgentProfile',
+      condition: 'built-in default 米饭 AgentProfile',
       text: wrap('platform-identity', sources.platformIdentity),
     });
   }
@@ -170,7 +170,7 @@ export function buildMiniclawPromptPlan(
       owner: 'platform',
       required: false,
       condition:
-        'built-in Miniclaw Home runtime; each turn follows the host-authoritative owner-profile block',
+        'built-in 米饭 Home runtime; each turn follows the host-authoritative owner-profile block',
       text: wrap('platform-bootstrap', sources.platformBootstrap),
     });
   }

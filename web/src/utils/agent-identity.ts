@@ -22,7 +22,7 @@ export interface AgentIdentityOptions {
 
 /**
  * Resolve a chat identity from the active Agent. A custom Agent only replaces
- * the global Miniclaw avatar when it owns at least one avatar field.
+ * the global 米饭 avatar when it owns at least one avatar field.
  */
 export function resolveAgentDisplayIdentity({
   agentName,

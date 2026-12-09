@@ -106,7 +106,7 @@ const INHERITED_CLAUDE_PROVIDER_ENV_KEYS = [
 ] as const;
 
 /**
- * Remove provider-owned values inherited from the Miniclaw parent process.
+ * Remove provider-owned values inherited from the 米饭 parent process.
  * The selected provider is reapplied afterwards from buildContainerEnvLines().
  * Without this reset, switching to an official provider in host mode can retain
  * a previous ANTHROPIC_BASE_URL/model/token and silently use the wrong endpoint.
@@ -181,7 +181,7 @@ const DANGEROUS_ENV_VARS = new Set([
   'TMPDIR',
   'TEMP',
   'TMP',
-  // Miniclaw 内部路径映射
+  // 米饭内部路径映射
   'MINICLAW_WORKSPACE_GROUP',
   'MINICLAW_WORKSPACE_GLOBAL',
   'MINICLAW_WORKSPACE_MEMORY',

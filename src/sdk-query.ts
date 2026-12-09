@@ -36,7 +36,7 @@ async function resolveModel(
     const split = splitModelRef(modelRef);
     const providerId = `miniclaw-${split.providerId}`;
     runtime.registerProvider(providerId, {
-      name: `Miniclaw ${split.providerId} compatible provider`,
+      name: `米饭 ${split.providerId} compatible provider`,
       baseUrl: config.anthropicBaseUrl.trim(),
       api: 'anthropic-messages',
       ...(config.anthropicApiKey || config.anthropicAuthToken

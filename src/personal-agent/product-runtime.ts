@@ -3522,7 +3522,7 @@ export class ProductRuntimeService {
         if (input && receipt.submission_id !== null)
           markProductInputSubmitted(input.id, receipt.submission_id);
       }
-    // MiniClaw metadata is one transaction. The subsequent committed Harness
+    // 米饭 metadata is one transaction. The subsequent committed Harness
     // view may be newer; revision is an invalidation fence, not a distributed tx.
     const metadata = readProductSnapshot(() => ({
       runtime: this.authorize(sessionId, actorId),

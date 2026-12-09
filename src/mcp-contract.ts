@@ -137,7 +137,7 @@ export function buildMcpCatalog(input: {
     if (!definition) throw new Error('Selected MCP tool absent from catalog');
     if (registeredName(input.serverId, toolName).startsWith('mcp__miniclaw__'))
       throw new Error(
-        'External MCP cannot use the reserved Miniclaw namespace',
+        'External MCP cannot use the reserved platform namespace',
       );
     return {
       definition,

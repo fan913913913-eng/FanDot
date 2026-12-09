@@ -1,5 +1,5 @@
 /**
- * Container Runner for miniclaw
+ * Container Runner for 米饭
  * Spawns agent execution in Docker container and handles IPC
  */
 import {
@@ -133,7 +133,7 @@ import {
 /**
  * 宿主机的 ~/.claude.json 路径。
  * 所有工作区共享此文件，确保 deviceId (userID) 一致。
- * 即使 Miniclaw 项目删除重建，此文件始终存在于宿主机上。
+ * 即使米饭项目删除重建，此文件始终存在于宿主机上。
  */
 function getHostClaudeJsonPath(): string {
   return path.join(os.homedir(), '.claude.json');
@@ -399,7 +399,7 @@ export interface ContainerInput {
     id: string;
     name: string;
     version: number;
-    /** Host-authoritative marker for the built-in Miniclaw AgentProfile. */
+    /** Host-authoritative marker for the built-in 米饭 AgentProfile. */
     isDefault: boolean;
     identityHash: string;
     identityPrompt: string;
@@ -409,13 +409,13 @@ export interface ContainerInput {
     runtimePolicy?: AgentProfileRuntimePolicy;
   };
   /**
-   * True only for an interactive turn in the built-in Miniclaw Home
+   * True only for an interactive turn in the built-in 米饭 Home
    * Workspace before the owner-preferred-address memory has been established.
    */
   miniclawBootstrapPending?: boolean;
   /**
    * Host-authoritative initial Owner Profile projection. Present only for an
-   * actual-owner interactive turn of built-in Miniclaw in Home. The runner
+   * actual-owner interactive turn of built-in 米饭 in Home. The runner
    * refreshes it over dedicated IPC before every cold/warm model turn.
    */
   miniclawOwnerProfile?: {
@@ -433,7 +433,7 @@ export interface ContainerInput {
   /** Structural capability only; exact owner authorization is re-evaluated by
    * the host for every dedicated IPC request, including warm turns. */
   miniclawOwnerProfileEnabled?: boolean;
-  /** Host-derived capability flag for main-Miniclaw interactive sessions. */
+  /** Host-derived capability flag for main-米饭 interactive sessions. */
   agentBuilderEnabled?: boolean;
   mem0CodingRecallEnabled?: boolean;
   mem0CodingRecallTimeoutMs?: number;
@@ -1291,7 +1291,7 @@ export function buildVolumeMounts(
 
   // Per-user native feishu-cli state (profiles, token.json, config.yaml).
   // Without this mount, every container restart loses the user's feishu OAuth
-  // authorization, forcing re-auth every IDLE_TIMEOUT (#477). Miniclaw never
+  // authorization, forcing re-auth every IDLE_TIMEOUT (#477). 米饭 never
   // creates or switches profiles here: the CLI keeps ownership of its native
   // config, while a bound Bot's App credentials are overlaid via env below.
   if (ownerId) {
@@ -1638,7 +1638,7 @@ export function detectContainerHostIdentity(
     | null = probeContainerSecurityOptions,
 ): ContainerHostIdentity {
   // Probe every launch. Docker context/daemon security options can change
-  // while Miniclaw is running; reusing an earlier direct result could bypass
+  // while 米饭 is running; reusing an earlier direct result could bypass
   // rootless/userns fail-closed handling, while caching unknown blocks recovery.
   const securityOptions = readSecurityOptions();
   return resolveContainerHostIdentity({
@@ -2532,12 +2532,12 @@ export async function runHostAgent(
   // environment even when this run intentionally resolves to an empty set.
   delete hostEnv['MINICLAW_USER_MCP_SERVERS_JSON'];
   // Provider selection is authoritative. Do not let API settings inherited
-  // from the Miniclaw parent process leak into a host-mode child after the
+  // from the 米饭 parent process leak into a host-mode child after the
   // user switches providers (especially third-party -> official OAuth).
   clearInheritedClaudeProviderEnv(hostEnv);
 
   // Strip macOS launch-context vars that must not be inherited by child
-  // processes. When miniclaw is started by a background process manager
+  // processes. When 米饭 is started by a background process manager
   // (launchd / ssh / cron) outside a normal login session, XPC_FLAGS=0x2
   // leaks into the environment. The bundled bun/CFNetwork-based claude CLI then
   // can't reach mDNSResponder/securityd through XPC, so DNS resolution and the

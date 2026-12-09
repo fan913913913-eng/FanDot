@@ -358,7 +358,7 @@ async function callLightweightJudgeModel(
       name: 'Memory conflict judge provider',
       resolve: async () => ({
         auth: { apiKey },
-        source: 'MiniClaw provider configuration',
+        source: '米饭 provider configuration',
       }),
     },
   };

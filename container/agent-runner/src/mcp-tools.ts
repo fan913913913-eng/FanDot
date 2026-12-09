@@ -1,5 +1,5 @@
 /**
- * MCP Tool Definitions for Miniclaw Agent Runner.
+ * MCP Tool Definitions for 米饭 Agent Runner.
  *
  * Uses SDK's `tool()` helper to define in-process MCP tools.
  * These tools communicate with the host process via IPC files.
@@ -36,7 +36,7 @@ export interface McpContext {
   mem0CodingRecallEnabled?: boolean;
   mem0CodingRecallTimeoutMs?: number;
   codingMcpEnabled?: boolean;
-  /** Host admitted Owner Profile capability for built-in Miniclaw in Home. */
+  /** Host admitted Owner Profile capability for built-in 米饭 in Home. */
   ownerProfileEnabled: boolean;
   /** Public reply contract selected by the workspace. */
   interactionMode?: 'assistant' | 'proactive';
@@ -574,7 +574,7 @@ export function buildSendMessageData(
 }
 
 /**
- * Create all Miniclaw MCP tool definitions for in-process SDK MCP server.
+ * Create all 米饭 MCP tool definitions for in-process SDK MCP server.
  */
 export function createMcpTools(ctx: McpContext): McpToolDefinition<any>[] {
   const MESSAGES_DIR = path.join(ctx.workspaceIpc, 'messages');
@@ -845,7 +845,7 @@ export function createMcpTools(ctx: McpContext): McpToolDefinition<any>[] {
       'send_message',
       usesProactiveInteractiveContract
         ? 'Send one user-visible message now. The Workspace uses Proactive reply mode: every call creates an independent native chat message immediately, and your normal SDK final text is not published. Set delivery_role=progress for acknowledgements or updates and delivery_role=final for the last substantive answer. You may call this tool zero, one, or many times and continue working after each successful progress send. A delivery error is authoritative: do not sleep and retry, switch to a card, or call a raw channel API as a fallback.'
-        : "Publish text through Miniclaw's turn-owned delivery coordinator. In an interactive user turn, delivery_role=progress updates the existing reply status and delivery_role=final stages the primary answer on the existing card; neither creates a second text reply. Use delivery_role=separate only when the user explicitly requested another message. Scheduled/background tasks always deliver separately because their normal SDK final is not published.",
+        : "Publish text through 米饭's turn-owned delivery coordinator. In an interactive user turn, delivery_role=progress updates the existing reply status and delivery_role=final stages the primary answer on the existing card; neither creates a second text reply. Use delivery_role=separate only when the user explicitly requested another message. Scheduled/background tasks always deliver separately because their normal SDK final is not published.",
       {
         // Trim/min-length at the schema layer: the host guard is `!data.text`,
         // which a whitespace-only string passes, so it reached the chat as an
@@ -2407,7 +2407,7 @@ Returns null if the current chat is a DM (DMs do not belong to a server). Only w
     tools.push(
       tool(
         'agent_profile_list',
-        "List the current user's top-level Agents and resumable ready drafts. Use this before editing or resuming work so you can identify the target, current version, draft ID, and draft revision. The main Miniclaw is returned for context but cannot edit itself with Agent Builder.",
+        "List the current user's top-level Agents and resumable ready drafts. Use this before editing or resuming work so you can identify the target, current version, draft ID, and draft revision. The main 米饭 is returned for context but cannot edit itself with Agent Builder.",
         {},
         async () => {
           const result = await callAgentBuilder('agent_profile_list', {});
@@ -2696,7 +2696,7 @@ Use the skills panel in the UI to find the skill ID (directory name, e.g. "memor
     tools.push(
       tool(
         'miniclaw_owner_profile',
-        'Read or update the actual owner’s preferred form of address in the built-in Miniclaw Home Workspace. This is a dedicated profile field, not generic Workspace Memory. Call get before changing an existing value; set and clear use optimistic concurrency and host-managed idempotency. Use skip only when the owner explicitly declines first-wake onboarding.',
+        'Read or update the actual owner’s preferred form of address in the built-in 米饭 Home Workspace. This is a dedicated profile field, not generic Workspace Memory. Call get before changing an existing value; set and clear use optimistic concurrency and host-managed idempotency. Use skip only when the owner explicitly declines first-wake onboarding.',
         {
           action: z.enum(['get', 'set', 'clear', 'skip']),
           preferred_address: z.string().min(1).max(200).optional(),

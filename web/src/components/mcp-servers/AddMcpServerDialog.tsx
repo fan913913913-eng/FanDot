@@ -89,7 +89,7 @@ export function AddMcpServerDialog({
     if (!ID_PATTERN.test(id.trim()))
       return 'ID 只能包含字母、数字、短横线和下划线，且不能以符号开头';
     if (id.trim().toLowerCase() === 'miniclaw')
-      return 'ID 不能为 miniclaw（系统保留）';
+      return 'ID 不能使用系统保留名';
     if (isHttpType) {
       if (!url.trim()) return 'URL 不能为空';
     } else {

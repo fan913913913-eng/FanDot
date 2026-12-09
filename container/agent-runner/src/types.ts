@@ -1,5 +1,5 @@
 /**
- * Shared types for Miniclaw Agent Runner.
+ * Shared types for 米饭 Agent Runner.
  *
  * These types are used across index.ts, stream-processor.ts, and mcp-tools.ts.
  */
@@ -9,7 +9,7 @@ export type { StreamEventType, StreamEvent } from './stream-event.types.js';
 import type { ClaudeContextAudit, StreamEvent } from './stream-event.types.js';
 
 /**
- * Sanitized, per-input-turn channel identity supplied by the Miniclaw host.
+ * Sanitized, per-input-turn channel identity supplied by the 米饭 host.
  *
  * This is deliberately a capability context rather than a credential bag:
  * tokens, app secrets and provider client objects must never cross the runner
@@ -236,7 +236,7 @@ export interface ContainerInput {
     id: string;
     name: string;
     version: number;
-    /** Host-authoritative marker for the built-in Miniclaw AgentProfile. */
+    /** Host-authoritative marker for the built-in 米饭 AgentProfile. */
     isDefault: boolean;
     identityHash: string;
     identityPrompt: string;
@@ -245,7 +245,7 @@ export interface ContainerInput {
     runtimePolicy?: unknown;
   };
   /**
-   * True only for an interactive turn in the built-in Miniclaw Home
+   * True only for an interactive turn in the built-in 米饭 Home
    * Workspace before the owner-preferred-address memory has been established.
    */
   miniclawBootstrapPending?: boolean;
@@ -285,7 +285,7 @@ export interface ContainerInput {
   plugins?: Array<{ type: 'local'; path: string }>;
   /** Runtime context audit bootstrap from the host/container launcher. */
   contextAudit?: ClaudeContextAudit;
-  /** Canonical effective Skill set resolved by the Miniclaw host. */
+  /** Canonical effective Skill set resolved by the 米饭 host. */
   skillManifest?: { hash: string; selectedSkillIds: string[] };
 }
 

@@ -417,7 +417,7 @@ mcpServersRoutes.post('/', authMiddleware, async (c) => {
     return c.json(
       {
         error:
-          'Invalid server ID: must match /^[\\w\\-]+$/ and cannot be "miniclaw"',
+          'Invalid server ID: must match /^[\\w\\-]+$/ and cannot be a reserved system name',
       },
       400,
     );

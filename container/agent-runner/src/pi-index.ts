@@ -1,5 +1,5 @@
 /**
- * Miniclaw's production Agent Runner entry point.
+ * 米饭's production Agent Runner entry point.
  *
  * This module intentionally imports only the runtime-neutral contracts, Pi,
  * and the existing capability/IPC layer. The former Claude runner remains in

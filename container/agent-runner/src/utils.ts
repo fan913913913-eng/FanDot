@@ -1,5 +1,5 @@
 /**
- * Utility functions for Miniclaw Agent Runner.
+ * Utility functions for 米饭 Agent Runner.
  *
  * Pure utility functions with no side effects or state dependencies.
  */

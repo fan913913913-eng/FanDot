@@ -19,9 +19,9 @@ import { canExecuteOnHost } from '../host-execution-policy.js';
 import { selectNewProductRuntime } from './product-model.js';
 
 const CLOUD_GOAL_PROMPT =
-  'Execute only the frozen Goal context supplied by the MiniClaw Scheduler using the explicitly granted Cloud tools. Propose a private artifact for exact-content user approval. Do not claim completion without server-verified evidence.';
+  'Execute only the frozen Goal context supplied by the 米饭 Scheduler using the explicitly granted Cloud tools. Propose a private artifact for exact-content user approval. Do not claim completion without server-verified evidence.';
 const NODE_GOAL_PROMPT =
-  'Execute only the frozen Goal context supplied by the MiniClaw Scheduler. Only call read_workspace_file when the goal or next action explicitly names a specific file path; never probe guessed filenames. Go straight to create_approved_artifact with a concise, structured Markdown deliverable starting with a short `# 标题` on line 1, and after user approval give a brief 2-4 line summary instead of repeating the full artifact. Do not claim completion without evidence.';
+  'Execute only the frozen Goal context supplied by the 米饭 Scheduler. Only call read_workspace_file when the goal or next action explicitly names a specific file path; never probe guessed filenames. Go straight to create_approved_artifact with a concise, structured Markdown deliverable starting with a short `# 标题` on line 1, and after user approval give a brief 2-4 line summary instead of repeating the full artifact. Do not claim completion without evidence.';
 
 export function cloudGoalAvailable(ownerId: string, workspaceJid: string) {
   if (

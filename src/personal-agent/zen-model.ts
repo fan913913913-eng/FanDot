@@ -38,7 +38,7 @@ export function createZenModels(
   };
   const provider = createProvider({
     id: ZEN_PROVIDER_ID,
-    name: 'OpenCode Zen (MiniClaw configured)',
+    name: 'OpenCode Zen (米饭 configured)',
     baseUrl: configuration.baseUrl,
     auth: {
       apiKey: envApiKeyAuth('OpenCode Zen API key', [ZEN_API_KEY_ENV]),

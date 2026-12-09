@@ -15,7 +15,7 @@ import type { AgentProfile, RegisteredGroup } from './types.js';
 import { logger } from './logger.js';
 
 /**
- * The built-in Miniclaw identity is code-owned rather than persisted in an
+ * The built-in 米饭 identity is code-owned rather than persisted in an
  * editable AgentProfile field. Bump this version whenever the protected
  * identity contract changes so existing SDK sessions restart under it.
  */

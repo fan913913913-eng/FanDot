@@ -81,7 +81,7 @@ import type {
 export interface FeishuConnectionConfig {
   appId: string;
   appSecret: string;
-  /** Optional Miniclaw account id. The scoped source JID remains authoritative. */
+  /** Optional 米饭 account id. The scoped source JID remains authoritative. */
   channelAccountId?: string;
 }
 
