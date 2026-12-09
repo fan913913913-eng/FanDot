@@ -562,6 +562,10 @@ app.post('/api/messages', authMiddleware, async (c) => {
             { error: 'Cloud message is too large', code: error.code },
             413,
           );
+        logger.error(
+          { err: error, chatJid, agentId, requestId, userId: authUser.id },
+          'Durable input submission failed',
+        );
         return c.json(
           {
             error:
@@ -623,6 +627,10 @@ app.post('/api/messages', authMiddleware, async (c) => {
             { error: 'Cloud message is too large', code: error.code },
             413,
           );
+        logger.error(
+          { err: error, chatJid, requestId, userId: authUser.id },
+          'Durable main input submission failed',
+        );
         return c.json(
           {
             error: '持久对话没有确认这条消息。请用相同内容再试一次。',

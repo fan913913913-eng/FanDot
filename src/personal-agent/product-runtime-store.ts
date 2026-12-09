@@ -261,6 +261,39 @@ export function createProductRuntimeSchema(value: ProductDatabase) {
   value.exec(`CREATE UNIQUE INDEX IF NOT EXISTS product_runtime_goal_unique ON product_session_runtimes(goal_id) WHERE goal_id IS NOT NULL;
     CREATE TRIGGER IF NOT EXISTS product_runtime_goal_identity_immutable BEFORE UPDATE OF goal_id ON product_session_runtimes
       WHEN NEW.goal_id IS NOT OLD.goal_id BEGIN SELECT RAISE(ABORT,'Goal runtime identity is immutable'); END;`);
+  // Per-chat thinking level. Deliberately outside Agent identity: the durable
+  // runtime re-applies it on every turn, so changing it must not invalidate
+  // the immutable config_fingerprint of existing Sessions.
+  value.exec(`CREATE TABLE IF NOT EXISTS workspace_thinking (
+    workspace_jid TEXT PRIMARY KEY REFERENCES registered_groups(jid) ON DELETE CASCADE,
+    effort TEXT NOT NULL CHECK(effort IN ('off','low')),
+    updated_at TEXT NOT NULL
+  );`);
+}
+export type WorkspaceThinkingEffort = 'off' | 'low';
+export function getWorkspaceThinkingEffort(
+  workspaceJid: string,
+): WorkspaceThinkingEffort | null {
+  const row = db()
+    .prepare('SELECT effort FROM workspace_thinking WHERE workspace_jid=?')
+    .get(workspaceJid) as { effort: WorkspaceThinkingEffort } | undefined;
+  return row?.effort ?? null;
+}
+export function setWorkspaceThinkingEffort(
+  workspaceJid: string,
+  effort: WorkspaceThinkingEffort | null,
+): void {
+  if (effort === null) {
+    db()
+      .prepare('DELETE FROM workspace_thinking WHERE workspace_jid=?')
+      .run(workspaceJid);
+    return;
+  }
+  db()
+    .prepare(
+      'INSERT OR REPLACE INTO workspace_thinking(workspace_jid,effort,updated_at) VALUES (?,?,?)',
+    )
+    .run(workspaceJid, effort, new Date().toISOString());
 }
 export function registerProductRuntime(
   agent: SubAgent,

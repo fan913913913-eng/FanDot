@@ -216,10 +216,12 @@ import {
 import {
   createProductModels,
   productModelConfiguration,
+  profileThinkingLevel,
 } from './product-model.js';
 import {
   admitProductInput,
   ProductRuntimeConflict,
+  getWorkspaceThinkingEffort,
   admitQueueControl,
   listQueueControls,
   isCancelledProductInput,
@@ -2390,23 +2392,15 @@ export class ProductRuntimeService {
       recoverMemberModelAccounting(sessionId, this.epoch);
       const resolveThinkingLevel = (): 'off' | 'low' => {
         if (isGoalProductSession(sessionId)) return 'off';
+        const chatEffort = getWorkspaceThinkingEffort(runtime.workspace_jid);
+        if (chatEffort) return chatEffort;
         try {
           const current = productModelConfiguration(
             runtime.workspace_jid,
             runtime.provider_id,
             { allowContainerWorkspace: !!groupSessionOrigin(sessionId) },
           );
-          const effort = current.profile?.runtime_policy?.reasoning?.effort;
-          if (
-            effort === 'low' ||
-            effort === 'medium' ||
-            effort === 'high' ||
-            effort === 'xhigh' ||
-            effort === 'max'
-          ) {
-            return 'low';
-          }
-          return 'off';
+          return profileThinkingLevel(current.profile);
         } catch {
           return 'off';
         }

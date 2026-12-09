@@ -19,6 +19,14 @@ import type {
   InteractionMode,
 } from '../types.js';
 import { checkGroupLimit } from '../billing.js';
+import {
+  getWorkspaceThinkingEffort,
+  setWorkspaceThinkingEffort,
+} from '../personal-agent/product-runtime-store.js';
+import {
+  productModelConfiguration,
+  profileThinkingLevel,
+} from '../personal-agent/product-model.js';
 import { DATA_DIR, GROUPS_DIR, isDockerAvailable } from '../config.js';
 import {
   isHostExecutionGroup,
@@ -2730,6 +2738,59 @@ groupRoutes.put('/:jid/mcp', authMiddleware, async (c) => {
     mcp_mode: updatedGroup.mcp_mode,
     selected_mcps: updatedGroup.selected_mcps,
   });
+});
+
+// --- Thinking Level Routes ---
+
+// GET /api/groups/:jid/thinking - 当前对话生效的思考档位
+groupRoutes.get('/:jid/thinking', authMiddleware, (c) => {
+  const jid = c.req.param('jid');
+  const group = getRegisteredGroup(jid);
+  if (!group) return c.json({ error: 'Group not found' }, 404);
+
+  const authUser = c.get('user') as AuthUser;
+  if (!canAccessGroup({ id: authUser.id, role: authUser.role }, group)) {
+    return c.json({ error: 'Group not found' }, 404);
+  }
+
+  const chatEffort = getWorkspaceThinkingEffort(jid);
+  if (chatEffort) return c.json({ effort: chatEffort, source: 'chat' });
+
+  let effort: 'off' | 'low' = 'off';
+  try {
+    effort = profileThinkingLevel(
+      productModelConfiguration(jid, undefined, {
+        allowContainerWorkspace: true,
+      }).profile,
+    );
+  } catch {
+    // No usable model configuration yet; report the default.
+  }
+  return c.json({ effort, source: 'profile' });
+});
+
+// PUT /api/groups/:jid/thinking - 设置当前对话的思考档位
+groupRoutes.put('/:jid/thinking', authMiddleware, async (c) => {
+  const jid = c.req.param('jid');
+  const group = getRegisteredGroup(jid);
+  if (!group) return c.json({ error: 'Group not found' }, 404);
+
+  const authUser = c.get('user') as AuthUser;
+  if (!canModifyGroup({ id: authUser.id, role: authUser.role }, group)) {
+    return c.json(
+      { error: 'Only the workspace owner can change the thinking level' },
+      403,
+    );
+  }
+
+  const body = await c.req.json().catch(() => ({}));
+  const effort = body.effort;
+  if (effort !== 'off' && effort !== 'low' && effort !== 'inherit') {
+    return c.json({ error: 'Invalid effort' }, 400);
+  }
+
+  setWorkspaceThinkingEffort(jid, effort === 'inherit' ? null : effort);
+  return c.json({ success: true });
 });
 
 export default groupRoutes;

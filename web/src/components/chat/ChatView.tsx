@@ -308,8 +308,8 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
   const defaultModelConfigId = useAgentProfilesStore(
     (s) => s.defaultModelConfigId,
   );
-  const updateProfile = useAgentProfilesStore((s) => s.updateProfile);
   const [thinkingSaving, setThinkingSaving] = useState(false);
+  const [thinkingEffort, setThinkingEffort] = useState<'off' | 'low'>('off');
   const activeProfile = useMemo(
     () =>
       profiles.find((p) => p.id === group?.agent_profile_id) ??
@@ -326,27 +326,40 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
     const config = modelConfigs.find((m) => m.id === configId);
     return config?.anthropic_model || config?.name || '';
   }, [activeProfile?.model_config_id, defaultModelConfigId, modelConfigs]);
-  const activeEffort =
-    activeProfile?.effective_runtime_policy?.reasoning?.effort ??
-    activeProfile?.runtime_policy?.reasoning?.effort ??
-    'inherit';
+  // Thinking level is a per-chat setting, not Agent identity: writing it must
+  // never invalidate the immutable identity of existing Durable Sessions.
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .get<{ effort: 'off' | 'low' }>(
+        `/api/groups/${encodeURIComponent(groupJid)}/thinking`,
+      )
+      .then((data) => {
+        if (!cancelled) setThinkingEffort(data.effort === 'low' ? 'low' : 'off');
+      })
+      .catch(() => {
+        /* keep the default until the chat reports its own level */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [groupJid]);
   const handleSelectThinkingEffort = useCallback(
     async (nextEffort: 'off' | 'low') => {
-      if (!activeProfile || thinkingSaving) return;
-      const isCurrentlyOn = activeEffort !== 'off' && activeEffort !== 'inherit';
-      if ((nextEffort === 'low') === isCurrentlyOn) return;
+      if (thinkingSaving || nextEffort === thinkingEffort) return;
       setThinkingSaving(true);
       try {
-        await updateProfile(activeProfile.id, {
-          runtime_policy: { reasoning: { effort: nextEffort } },
+        await api.put(`/api/groups/${encodeURIComponent(groupJid)}/thinking`, {
+          effort: nextEffort,
         });
+        setThinkingEffort(nextEffort);
       } catch {
         toast.error('切换思考模式失败，请稍后重试');
       } finally {
         setThinkingSaving(false);
       }
     },
-    [activeEffort, activeProfile, thinkingSaving, updateProfile],
+    [groupJid, thinkingEffort, thinkingSaving],
   );
   const canUseTerminal = group?.execution_mode !== 'host';
   const pollRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -1493,10 +1506,10 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
                     groupJid={groupJid}
                     contextLabel={currentContextName}
                     modelName={activeModelName}
-                    thinkingEffort={activeEffort}
+                    thinkingEffort={thinkingEffort}
                     thinkingSaving={thinkingSaving}
                     onChangeThinkingEffort={
-                      activeProfile && canModifyWorkspaceConfig
+                      canModifyWorkspaceConfig
                         ? (effort) => void handleSelectThinkingEffort(effort)
                         : undefined
                     }
@@ -1563,10 +1576,10 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
                     onSend={handleDraftNewSessionSend}
                     groupJid={groupJid}
                     modelName={activeModelName}
-                    thinkingEffort={activeEffort}
+                    thinkingEffort={thinkingEffort}
                     thinkingSaving={thinkingSaving}
                     onChangeThinkingEffort={
-                      activeProfile && canModifyWorkspaceConfig
+                      canModifyWorkspaceConfig
                         ? (effort) => void handleSelectThinkingEffort(effort)
                         : undefined
                     }
@@ -1608,10 +1621,10 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
                     onSend={handleSend}
                     groupJid={groupJid}
                     modelName={activeModelName}
-                    thinkingEffort={activeEffort}
+                    thinkingEffort={thinkingEffort}
                     thinkingSaving={thinkingSaving}
                     onChangeThinkingEffort={
-                      activeProfile && canModifyWorkspaceConfig
+                      canModifyWorkspaceConfig
                         ? (effort) => void handleSelectThinkingEffort(effort)
                         : undefined
                     }

@@ -39,6 +39,19 @@ export type ProductModelAccess = {
   allowContainerWorkspace?: boolean;
 };
 
+export function profileThinkingLevel(
+  profile: { runtime_policy?: { reasoning?: { effort?: string } } } | undefined,
+): 'off' | 'low' {
+  const effort = profile?.runtime_policy?.reasoning?.effort;
+  return effort === 'low' ||
+    effort === 'medium' ||
+    effort === 'high' ||
+    effort === 'xhigh' ||
+    effort === 'max'
+    ? 'low'
+    : 'off';
+}
+
 export function productModelConfiguration(
   workspaceJid: string,
   providerId?: string | null,
