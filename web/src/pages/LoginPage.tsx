@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  clearGuestCredentials,
   hasManualGuestLogout,
   loadGuestCredentials,
   useAuthStore,
@@ -147,6 +148,14 @@ export function LoginPage() {
       })
       .catch((err) => {
         setAutoLoginNotice('');
+        // The saved guest account can already be gone server-side. Drop it and
+        // stay quiet instead of showing a raw 401, so the user simply logs in.
+        if (err instanceof Error && err.message === 'Unauthorized') {
+          clearGuestCredentials();
+          setLoginUsername('');
+          setLoginPassword('');
+          return;
+        }
         setError(
           extractErrorMessage(err) || '自动登录失败，请手动登录或重新游客体验',
         );
