@@ -1025,6 +1025,7 @@ export type WsMessageOut =
       type: 'channel_account_status';
       userId: string;
       accountId: string;
+      authStatus?: ChannelAuthStatus;
       transportStatus: ChannelTransportStatus;
       lastError?: string | null;
       connectedAt?: string | null;

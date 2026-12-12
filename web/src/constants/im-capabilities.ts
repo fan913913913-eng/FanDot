@@ -22,6 +22,13 @@ export const IM_CHANNEL_ORDER = [
 
 export type ImChannelType = (typeof IM_CHANNEL_ORDER)[number];
 
+// Keep the full capability registry for stored accounts and historical messages.
+export const VISIBLE_IM_CHANNELS = ['wechat', 'feishu'] as const satisfies readonly ImChannelType[];
+
+export function isVisibleImChannel(channel: string): boolean {
+  return VISIBLE_IM_CHANNELS.some((type) => type === channel);
+}
+
 export const IM_CHANNEL_CAPABILITIES: Record<
   ImChannelType,
   ImChannelCapabilities

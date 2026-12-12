@@ -12,7 +12,8 @@ import type { AvailableImGroup } from '../../types';
 import type { BindingTarget } from './hooks/useImBindings';
 import {
   getImChannelCapabilities,
-  IM_CHANNEL_ORDER,
+  isVisibleImChannel,
+  VISIBLE_IM_CHANNELS,
   type ImChannelType,
 } from '../../constants/im-capabilities';
 import {
@@ -24,7 +25,7 @@ type ChannelFilter = 'all' | ImChannelType;
 
 export function BindingsSection() {
   const {
-    bindings,
+    bindings: allBindings,
     loading,
     syncing,
     syncError,
@@ -37,6 +38,10 @@ export function BindingsSection() {
     error: hookError,
     clearError: clearHookError,
   } = useImBindings();
+  const bindings = useMemo(
+    () => allBindings.filter((binding) => isVisibleImChannel(binding.channel_type)),
+    [allBindings],
+  );
   const [localError, setLocalError] = useState<string | null>(null);
   const errorMsg = localError || hookError;
   const [search, setSearch] = useState('');
@@ -63,7 +68,7 @@ export function BindingsSection() {
       }
       return [
         { key: 'all', label: '全部', count: bindings.length },
-        ...IM_CHANNEL_ORDER.map((type) => ({
+        ...VISIBLE_IM_CHANNELS.map((type) => ({
           key: type,
           label: getImChannelCapabilities(type)?.label ?? type,
           count: counts.get(type) ?? 0,
@@ -445,8 +450,7 @@ export function BindingsSection() {
             <CardContent className="text-center">
               <MessageSquare className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
               <p className="text-sm text-muted-foreground">
-                暂无 IM 渠道。在飞书、Telegram、QQ、微信、钉钉、Discord 或
-                WhatsApp 中向 Bot 发送消息后，渠道会自动出现在这里。
+                暂无已接入会话。连接微信或飞书后，向米饭发送一条消息即可在这里看到会话。
               </p>
             </CardContent>
           </Card>

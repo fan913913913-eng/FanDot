@@ -367,7 +367,7 @@ export function InstallSkillDialog({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜索关键词..."
+                placeholder="输入技能关键词，如 meeting 或 pdf"
                 disabled={searching || isInstalling}
                 className="flex-1"
               />
@@ -417,7 +417,7 @@ export function InstallSkillDialog({
               searchResults.length === 0 &&
               !searchQuery.trim() && (
                 <p className="text-xs text-muted-foreground text-center py-4">
-                  在 skills.sh 市场中搜索可用的技能包
+                  输入关键词搜索 skills.sh 市场。已有技能压缩包？切换到「ZIP」导入。
                 </p>
               )}
           </div>

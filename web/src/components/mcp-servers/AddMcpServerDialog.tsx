@@ -250,13 +250,16 @@ export function AddMcpServerDialog({
               disabled={submitting}
             />
             <p className="mt-1 text-xs text-muted-foreground">
-              唯一标识符，只能包含字母、数字、短横线和下划线
+              自己取一个不重复的名字，如 my-calendar。用字母或数字开头，可包含短横线和下划线。
             </p>
           </div>
 
           {/* Type selector */}
           <div>
             <Label className="mb-1">类型</Label>
+            <p className="mb-2 text-xs leading-5 text-muted-foreground">
+              有服务地址选 HTTP，提供方注明 SSE 时选 SSE。有启动命令选 STDIO。
+            </p>
             <div className="flex gap-2">
               {(['stdio', 'http', 'sse'] as const).map((t) => (
                 <button
@@ -372,6 +375,9 @@ export function AddMcpServerDialog({
               {/* Args */}
               <div>
                 <Label className="mb-1">参数</Label>
+                <p className="mb-2 text-xs leading-5 text-muted-foreground">
+                  例如命令为 node server.js 时，上方「命令」填 node，下方「参数」填 server.js。多个参数分开添加。
+                </p>
                 <div className="space-y-2">
                   {args.map((arg, i) => (
                     <div key={i} className="flex items-center gap-2">

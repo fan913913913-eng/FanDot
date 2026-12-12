@@ -2,15 +2,12 @@ import {
   ArrowLeft,
   Gauge,
   Heart,
-  Info,
   MessageSquare,
   Shield,
   ShieldCheck,
   Bot,
-  Brain,
   ServerCog,
   Settings2,
-  SlidersHorizontal,
   User,
   UserCog,
   UserPlus,
@@ -34,13 +31,7 @@ interface NavItem {
 }
 
 const accountItems: NavItem[] = [
-  { key: 'device-control', label: '电脑与浏览器', icon: <ServerCog className="size-4" /> },
   { key: 'profile', label: '个人资料', icon: <User className="size-4" /> },
-  {
-    key: 'mem0-private',
-    label: 'Dot 记忆',
-    icon: <Brain className="size-4" />,
-  },
   {
     key: 'preferences',
     label: '常规',
@@ -67,11 +58,6 @@ const systemItems: NavItem[] = [
     icon: <Bot className="size-4" />,
   },
   {
-    key: 'system',
-    label: '执行与容量',
-    icon: <SlidersHorizontal className="size-4" />,
-  },
-  {
     key: 'host-integration',
     label: '宿主机集成',
     icon: <ServerCog className="size-4" />,
@@ -87,12 +73,6 @@ const managementItems: NavItem[] = [
   { key: 'users', label: '用户与访问', icon: <UserCog className="size-4" /> },
   { key: 'suggestions', label: '用户建议', icon: <Heart className="size-4" /> },
 ];
-
-const aboutItem: NavItem = {
-  key: 'about',
-  label: '关于 FanDot',
-  icon: <Info className="size-4" />,
-};
 
 interface SettingsNavProps {
   activeTab?: SettingsTab;
@@ -168,27 +148,6 @@ export function SettingsNav({
           </div>
         </div>
       ))}
-      <div className="mt-6 border-t border-border pt-4">
-        <button
-          type="button"
-          disabled={mustChangePassword}
-          onClick={() => {
-            if (mustChangePassword) return;
-            onTabChange(aboutItem.key);
-            onOpenChange?.(false);
-          }}
-          className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-            activeTab === aboutItem.key
-              ? 'bg-brand-50 font-medium text-primary'
-              : mustChangePassword
-                ? 'cursor-not-allowed text-muted-foreground/50'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-          }`}
-        >
-          {aboutItem.icon}
-          {aboutItem.label}
-        </button>
-      </div>
     </>
   );
 

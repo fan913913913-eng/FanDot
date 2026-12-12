@@ -15,6 +15,7 @@ import {
 import { toast } from 'sonner';
 
 import { wsManager } from '@/api/ws';
+import { isVisibleImChannel, VISIBLE_IM_CHANNELS } from '../../constants/im-capabilities';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -38,11 +39,11 @@ import { useChatStore } from '../../stores/chat';
 import {
   useChannelAccountsStore,
   type ChannelAccount,
+  type ChannelAccountStatusEvent,
   type ChannelProvider,
 } from '../../stores/channel-accounts';
 import {
   buildChannelAccountPayload,
-  CHANNEL_PROVIDER_OPTIONS,
   providerAuthMode,
   providerDefinition,
   providerLabel,
@@ -61,7 +62,7 @@ type WorkspaceOption = { jid: string; name: string };
 
 export function ChannelAccountsManager() {
   const {
-    accounts,
+    accounts: allAccounts,
     loading,
     error,
     loadAccounts,
@@ -71,6 +72,7 @@ export function ChannelAccountsManager() {
     deleteAccount,
     applyStatusEvent,
   } = useChannelAccountsStore();
+  const accounts = allAccounts.filter(({ provider }) => isVisibleImChannel(provider));
   const groups = useChatStore((state) => state.groups);
   const loadGroups = useChatStore((state) => state.loadGroups);
   const [createOpen, setCreateOpen] = useState(false);
@@ -88,19 +90,9 @@ export function ChannelAccountsManager() {
   useEffect(() => {
     const unsubscribe = wsManager.on(
       'channel_account_status',
-      (event: {
-        accountId?: string;
-        transportStatus?: ChannelAccount['transport_status'];
-        lastError?: string | null;
-        connectedAt?: string | null;
-      }) => {
+      (event: ChannelAccountStatusEvent) => {
         if (!event.accountId || !event.transportStatus) return;
-        applyStatusEvent({
-          accountId: event.accountId,
-          transportStatus: event.transportStatus,
-          lastError: event.lastError,
-          connectedAt: event.connectedAt,
-        });
+        applyStatusEvent(event);
       },
     );
     return () => {
@@ -181,8 +173,7 @@ export function ChannelAccountsManager() {
         <div>
           <h2 className="text-sm font-semibold">渠道账号</h2>
           <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
-            同一渠道可以添加多个
-            Bot。每个账号独立认证；工作区和会话的消息去向在“已接入会话”中管理。
+            微信扫码连接，飞书使用应用凭证连接。可在“已接入会话”中管理聊天绑定。
           </p>
         </div>
         <div className="flex gap-2">
@@ -233,7 +224,7 @@ export function ChannelAccountsManager() {
             <Bot className="mx-auto size-8 text-muted-foreground" />
             <p className="mt-2 text-sm font-medium">还没有渠道账号</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              添加第一个 Bot，完成渠道自己的凭证或扫码接入流程。
+              添加微信或飞书账号，开始与米饭聊天。
             </p>
             <Button
               type="button"
@@ -256,7 +247,11 @@ export function ChannelAccountsManager() {
               onTest={handleTest}
               onToggle={handleToggle}
               onConnection={() => {
-                setAutoStartConnectionId(null);
+                setAutoStartConnectionId(
+                  account.provider === 'wechat' && !account.has_credentials
+                    ? account.id
+                    : null,
+                );
                 setConnectionId(account.id);
               }}
               onSettings={() => setSettingsId(account.id)}
@@ -385,7 +380,7 @@ function ChannelAccountRow({
           <KeyRound className="size-3.5" />
           {providerAuthMode(account.provider) === 'qr_session'
             ? account.auth_status === 'authorized'
-              ? '管理连接'
+              ? '管理连接与配对'
               : '扫码连接'
             : '连接设置'}
         </Button>
@@ -440,7 +435,7 @@ function CreateChannelAccountDialog({
   onCreate: (values: AccountFormValues) => Promise<void>;
 }) {
   const [step, setStep] = useState<1 | 2>(1);
-  const [provider, setProvider] = useState<ChannelProvider>('feishu');
+  const [provider, setProvider] = useState<ChannelProvider>(VISIBLE_IM_CHANNELS[0]);
   const [name, setName] = useState('');
   const [enabled, setEnabled] = useState(true);
   const [isDefault, setIsDefault] = useState(false);
@@ -452,12 +447,12 @@ function CreateChannelAccountDialog({
   useEffect(() => {
     if (!open) return;
     setStep(1);
-    setProvider('feishu');
+    setProvider(VISIBLE_IM_CHANNELS[0]);
     setName('');
     setEnabled(true);
     setIsDefault(false);
     setDefaultWorkspace('none');
-    setCredentials(defaultCredentials('feishu'));
+    setCredentials(defaultCredentials(VISIBLE_IM_CHANNELS[0]));
     setFormError(null);
   }, [open]);
 
@@ -532,9 +527,9 @@ function CreateChannelAccountDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {CHANNEL_PROVIDER_OPTIONS.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
+                    {VISIBLE_IM_CHANNELS.map((channel) => (
+                      <SelectItem key={channel} value={channel}>
+                        {providerLabel(channel)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -814,16 +809,39 @@ function AccountConnectionDialog({
         <DialogHeader>
           <DialogTitle>{providerLabel(account.provider)}连接</DialogTitle>
           <DialogDescription>
-            管理“{account.name}
-            ”的认证和协议设置。默认工作区与具体会话绑定不在这里修改。
+            管理“{account.name}”的连接
+            {supportsChannelPairing(account.provider) ? '与聊天配对' : ''}。
           </DialogDescription>
         </DialogHeader>
 
         {definition.authMode === 'qr_session' ? (
           <div className="space-y-5">
+            <div>
+              <h3 className="mb-3 text-sm font-medium">扫码与连接状态</h3>
+              <QrOnboardingPanel account={account} autoStart={autoStart} />
+            </div>
+            {supportsChannelPairing(account.provider) &&
+              (account.has_credentials && account.enabled ? (
+                <AccountPairingSection key={account.id} account={account} />
+              ) : (
+                <div className="space-y-2 border-t border-border pt-4">
+                  <h4 className="text-sm font-medium">聊天配对</h4>
+                  <Button type="button" variant="outline" disabled>
+                    生成配对码
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    {account.enabled
+                      ? '请先扫码并在手机上确认授权，再生成配对码。'
+                      : '请先启用渠道账号，再连接并配对。'}
+                  </p>
+                </div>
+              ))}
+
             {account.provider === 'wechat' && (
-              <div>
-                <h3 className="mb-2 text-sm font-medium">网络方式</h3>
+              <details className="border-t border-border pt-4">
+                <summary className="mb-2 cursor-pointer text-sm font-medium">
+                  网络方式
+                </summary>
                 <ProviderConnectionFields
                   provider="wechat"
                   values={options}
@@ -845,12 +863,8 @@ function AccountConnectionDialog({
                   {saving && <Loader2 className="size-3.5 animate-spin" />}
                   保存网络方式
                 </Button>
-              </div>
+              </details>
             )}
-            <div className="border-t border-border pt-4">
-              <h3 className="mb-3 text-sm font-medium">扫码与连接状态</h3>
-              <QrOnboardingPanel account={account} autoStart={autoStart} />
-            </div>
           </div>
         ) : (
           <div className="space-y-5">

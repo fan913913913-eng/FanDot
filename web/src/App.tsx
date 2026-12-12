@@ -253,11 +253,11 @@ const appRoutes = createRoutesFromElements(
       />
       <Route
         path="/mcp-servers"
-        element={<Navigate to="/capabilities/mcp" replace />}
+        element={<Navigate to="/capabilities/skills" replace />}
       />
       <Route
         path="/plugins"
-        element={<Navigate to="/capabilities/plugins" replace />}
+        element={<Navigate to="/capabilities/skills" replace />}
       />
       <Route
         path="/settings"

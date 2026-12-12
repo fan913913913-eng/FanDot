@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { api, apiFetch } from '../../api/client';
 import { useAuthStore } from '../../stores/auth';
 import { pendingInputRequest } from '../../utils/input-receipts';
@@ -325,11 +324,7 @@ export function SessionMcpTools({
             )}
             {options?.supported && !options.servers.length && (
               <p className="text-sm">
-                当前 Dot 没有可用的外部工具配置。先在{' '}
-                <Link className="text-primary underline" to="/capabilities/mcp">
-                  MCP 服务设置
-                </Link>{' '}
-                中配置服务和 Pi 工具范围，并在 Dot 能力中启用它。
+                当前 Dot 没有可用的外部工具配置。
               </p>
             )}
             {!!options?.servers.length && (

@@ -3418,6 +3418,7 @@ export function broadcastChannelAccountStatus(
   userId: string,
   accountId: string,
   state: {
+    authStatus?: import('./types.js').ChannelAuthStatus;
     transportStatus: import('./types.js').ChannelTransportStatus;
     lastError?: string | null;
     connectedAt?: string | null;

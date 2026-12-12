@@ -32,7 +32,8 @@ import {
 } from '../../constants/im';
 import {
   getImChannelCapabilities,
-  IM_CHANNEL_ORDER,
+  isVisibleImChannel,
+  VISIBLE_IM_CHANNELS,
   type ImChannelType,
 } from '../../constants/im-capabilities';
 import {
@@ -200,6 +201,7 @@ export function ImBindingDialog({
   const compatibleGroups = useMemo(
     () =>
       imGroups.filter((group) => {
+        if (!isVisibleImChannel(group.channel_type)) return false;
         const capabilities = getImChannelCapabilities(group.channel_type);
         if (isWorkspaceMode) {
           return (
@@ -327,7 +329,7 @@ export function ImBindingDialog({
       }
       return [
         { key: 'all', label: '全部', count: compatibleGroups.length },
-        ...IM_CHANNEL_ORDER.map((type) => ({
+        ...VISIBLE_IM_CHANNELS.map((type) => ({
           key: type,
           label: getImChannelCapabilities(type)?.label ?? type,
           count: counts.get(type) ?? 0,

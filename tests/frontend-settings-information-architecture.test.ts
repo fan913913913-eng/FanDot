@@ -15,7 +15,12 @@ describe('settings information architecture', () => {
     expect(nav).toContain("label: '账户设置'");
     expect(nav).toContain("label: '高级设置'");
     expect(nav).toContain("label: '管理与访问'");
-    expect(nav).toContain("label: '关于 FanDot'");
+    const page = read('web/src/pages/SettingsPage.tsx');
+    const tabs = page.slice(page.indexOf('const VALID_TABS'), page.indexOf('const SYSTEM_TABS'));
+    for (const tab of ['device-control', 'mem0-private', 'system', 'about']) {
+      expect(nav).not.toContain(`key: '${tab}'`);
+      expect(tabs).not.toContain(`'${tab}'`);
+    }
     expect(nav).toContain("key: 'my-channels'");
     expect(nav).toContain("key: 'security'");
     expect(nav).toContain("key: 'main-agent'");
@@ -53,8 +58,12 @@ describe('settings information architecture', () => {
     expect(app).toContain('path="/usage"');
     expect(app).toContain('requiredPermission="manage_system_config"');
     expect(settings).toContain("skills: '/capabilities/skills'");
-    expect(settings).toContain("'mcp-servers': '/capabilities/mcp'");
-    expect(settings).toContain("plugins: '/capabilities/plugins'");
+    expect(settings).toContain("'mcp-servers': '/capabilities/skills'");
+    expect(settings).toContain("plugins: '/capabilities/skills'");
+    expect(capabilities).not.toMatch(/PluginsPage|key: 'plugins'/);
+    expect(capabilities).toContain('搜索市场');
+    expect(capabilities).toContain('skills.sh');
+    expect(capabilities).not.toMatch(/McpServersPage|MCP/);
     expect(settings).toContain(
       "bindings: '/settings?tab=my-channels&view=bindings'",
     );
@@ -90,9 +99,9 @@ describe('settings information architecture', () => {
     expect(preferences).toMatch(
       /当前设备|运行中的后续消息|排队|引导|桌面通知|恢复上次页面/,
     );
-    expect(channels).toMatch(
-      /新群默认响应方式|已接入会话|default_require_mention/,
-    );
+    expect(channels).toContain('<ChannelAccountsManager />');
+    expect(channels).toContain('已接入会话');
+    expect(channels).not.toMatch(/新群默认响应方式|default_require_mention/);
     expect(security).toMatch(/修改密码|登录设备|shortId|撤销这台设备/);
   });
 

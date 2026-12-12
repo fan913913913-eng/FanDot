@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { api } from '../api/client';
+import { api, apiFetch } from '../api/client';
 
 export type ChannelProvider =
   | 'feishu'
@@ -97,6 +97,7 @@ export type ChannelAccountPatchInput = Partial<
 
 export interface ChannelAccountStatusEvent {
   accountId: string;
+  authStatus?: ChannelAuthStatus;
   transportStatus: ChannelTransportStatus;
   lastError?: string | null;
   connectedAt?: string | null;
@@ -217,10 +218,14 @@ export const useChannelAccountsStore = create<ChannelAccountsState>((set) => ({
   },
 
   getOnboardingStatus: async (id) => {
-    const result = await api.get<{
+    // iLink holds a QR status request for up to 35s. The usual 8s timeout
+    // would abandon it and start a second poll before the first returns.
+    const result = await apiFetch<{
       account: ChannelAccount;
       onboarding: ChannelOnboardingState;
-    }>(`/api/channel-accounts/${encodeURIComponent(id)}/onboarding/status`);
+    }>(`/api/channel-accounts/${encodeURIComponent(id)}/onboarding/status`, {
+      timeoutMs: 45_000,
+    });
     set((state) => ({
       accounts: mergeChannelAccount(state.accounts, result.account),
       error: null,
@@ -292,6 +297,12 @@ export const useChannelAccountsStore = create<ChannelAccountsState>((set) => ({
         account.id === event.accountId
           ? {
               ...account,
+              ...(event.authStatus && account.provider === 'wechat'
+                ? {
+                    auth_status: event.authStatus,
+                    has_credentials: event.authStatus === 'authorized',
+                  }
+                : {}),
               status: event.transportStatus,
               transport_status: event.transportStatus,
               last_error:

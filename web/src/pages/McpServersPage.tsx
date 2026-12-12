@@ -154,7 +154,7 @@ export function McpServersPage() {
                 </Button>
                 <Button onClick={() => setShowAddDialog(true)}>
                   <Plus size={18} />
-                  添加
+                  添加 MCP
                 </Button>
               </div>
             }
@@ -207,7 +207,7 @@ export function McpServersPage() {
                   description={
                     searchQuery
                       ? undefined
-                      : '点击"添加"按钮添加第一个 MCP 服务器'
+                      : '点击「添加 MCP」连接第一个工具'
                   }
                 />
               ) : (

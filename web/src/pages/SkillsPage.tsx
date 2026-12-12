@@ -103,7 +103,7 @@ export function SkillsPage() {
               <SearchInput
                 value={searchQuery}
                 onChange={setSearchQuery}
-                placeholder="搜索技能名称或描述"
+                placeholder="搜索已有技能的名称或描述"
               />
               <div
                 className="mt-3 flex gap-1 overflow-x-auto"

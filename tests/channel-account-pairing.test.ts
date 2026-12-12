@@ -135,6 +135,11 @@ describe('account-scoped channel pairing', () => {
     async (provider) => {
       const first = await create(provider, `${provider}-first`);
       const second = await create(provider, `${provider}-second`);
+      if (provider === 'wechat') {
+        // A WeChat settings file is created before the phone authorizes it.
+        db.updateChannelAccountAuthStatus(first.id, 'authorized');
+        db.updateChannelAccountAuthStatus(second.id, 'authorized');
+      }
       const firstResponse = await routes.request(`/${first.id}/pairing-code`, {
         method: 'POST',
       });

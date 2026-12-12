@@ -16,6 +16,7 @@ import { wsManager } from '../../../api/ws';
 import {
   useChannelAccountsStore,
   type ChannelAccount,
+  type ChannelAccountStatusEvent,
   type ChannelOnboardingState,
 } from '../../../stores/channel-accounts';
 import { mergeWhatsAppOnboardingState } from '../../../utils/channel-accounts';
@@ -91,6 +92,15 @@ export function QrOnboardingPanel({
   }, [account.enabled, account.id, account.provider, beginOnboarding]);
 
   useEffect(() => {
+    // POST reuses an active WeChat QR immediately. GET may wait for a scan
+    // before returning, leaving a reopened dialog without its QR image.
+    if (account.provider === 'wechat' && account.enabled && autoStart) {
+      if (!autoStartedRef.current) {
+        autoStartedRef.current = true;
+        void start();
+      }
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     void refresh().then((current) => {
@@ -111,11 +121,21 @@ export function QrOnboardingPanel({
     return () => {
       cancelled = true;
     };
-  }, [account.enabled, autoStart, refresh, start]);
+  }, [account.enabled, account.provider, autoStart, refresh, start]);
 
   useEffect(() => {
     if (!shouldPoll(onboarding)) return;
-    const timer = window.setInterval(() => void refresh(), 2_000);
+    // A WeChat status request can hold a long poll for up to 35 seconds.
+    let polling = false;
+    const timer = window.setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        await refresh();
+      } finally {
+        polling = false;
+      }
+    }, 2_000);
     return () => window.clearInterval(timer);
   }, [onboarding, refresh]);
 
@@ -150,15 +170,12 @@ export function QrOnboardingPanel({
     if (account.provider !== 'wechat') return;
     const unsubscribe = wsManager.on(
       'channel_account_status',
-      (event: {
-        accountId?: string;
-        transportStatus?: ChannelOnboardingState['transport_status'];
-        lastError?: string | null;
-      }) => {
+      (event: ChannelAccountStatusEvent) => {
         const transportStatus = event.transportStatus;
         if (event.accountId !== account.id || !transportStatus) return;
         setOnboarding((current) => ({
           ...current,
+          auth_status: event.authStatus ?? current.auth_status,
           transport_status: transportStatus,
           status: transportStatus,
           error: event.lastError ?? undefined,
@@ -506,7 +523,7 @@ function onboardingStatusLabel(state: ChannelOnboardingState) {
   if (state.status === 'expired') return '二维码已过期';
   if (state.auth_status === 'awaiting_scan')
     return state.status === 'scaned' ? '已扫码，等待手机确认' : '等待扫码';
-  if (state.auth_status === 'revoked') return '已退出登录';
+  if (state.auth_status === 'revoked') return '需要重新扫码';
   if (state.auth_status === 'error' || state.transport_status === 'error')
     return '连接异常';
   if (state.transport_status === 'connecting') return '正在连接';
@@ -518,7 +535,10 @@ function onboardingHelp(
   state: ChannelOnboardingState,
 ) {
   if (state.auth_status === 'authorized') {
-    if (state.transport_status === 'connected') return '授权和消息连接均正常。';
+    if (state.transport_status === 'connected')
+      return account.provider === 'wechat'
+        ? '如需配对新会话，请在下方生成配对码，将完整的 /pair 命令发给微信机器人。'
+        : '授权和消息连接均正常。';
     if (state.transport_status === 'reconnecting')
       return '网络暂时不可用，FanDot 会持续自动重试。';
     if (state.transport_status === 'connecting')
@@ -529,8 +549,7 @@ function onboardingHelp(
     return '请在下方输入微信客户端显示的数字验证码。验证码只用于本次扫码确认。';
   if (state.status === 'scaned_but_redirect')
     return '微信正在将扫码流程切换到对应服务节点，FanDot 会自动继续轮询。';
-  if (state.status === 'binded_redirect')
-    return '微信提示该机器人已绑定，FanDot 正在恢复本地授权。';
+  if (state.status === 'binded_redirect') return '请确认微信中选择的机器人。';
   if (state.status === 'verify_code_blocked')
     return '验证码连续校验失败，系统会自动刷新二维码；若仍失败，请稍后重新扫码。';
   if (state.status === 'expired')
@@ -539,7 +558,7 @@ function onboardingHelp(
     return account.provider === 'wechat'
       ? '二维码由 FanDot 向微信申请，扫码结果会自动保存。'
       : '扫码完成后，FanDot 会保存关联设备会话。';
-  if (state.auth_status === 'revoked') return '本地授权已清除，需要重新扫码。';
+  if (state.auth_status === 'revoked') return '请重新扫码授权后再配对。';
   return account.provider === 'wechat'
     ? '点击“扫码连接”获取微信登录二维码。'
     : '点击“扫码连接”关联 WhatsApp 设备。';

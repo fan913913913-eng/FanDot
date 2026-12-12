@@ -19967,6 +19967,10 @@ async function reloadChannelAccountById(accountId: string): Promise<boolean> {
     updateChannelAccountStatus(account.id, 'disconnected');
     return false;
   }
+  // A QR account may still have a settings file after its session expired.
+  if (account.provider === 'wechat' && account.auth_status !== 'authorized') {
+    return false;
+  }
   const secret = loadChannelAccountSecret(account.secret_ref);
   const workspace = resolveChannelAccountWorkspace(account);
   if (!secret || !workspace) {
@@ -20163,6 +20167,7 @@ async function reloadChannelAccountById(accountId: string): Promise<boolean> {
             const latest = getChannelAccount(account.id);
             if (latest) {
               broadcastChannelAccountStatus(account.owner_user_id, account.id, {
+                authStatus: latest.auth_status,
                 transportStatus: latest.transport_status,
                 lastError: latest.last_error,
                 connectedAt: latest.connected_at,

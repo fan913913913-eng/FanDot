@@ -215,6 +215,39 @@ async function connect(
 }
 
 describe('Feishu durable Inbox and cursor integration', () => {
+  test('registers a new scoped DM before the strict binding resolver runs', async () => {
+    const accountId = 'account-first-dm';
+    const executed = vi.fn();
+    const jid = 'feishu:ou_durable_user#account:' + accountId;
+    const owner = vi.fn();
+    const { handler } = await connect(accountId, executed, {
+      normalizeIncomingJid: () => jid,
+      isSenderAllowedInGroup: () => true,
+      onNewChat: (source, name) => {
+        if (db.getRegisteredGroup(source)) return;
+        db.setRegisteredGroup(source, {
+          name,
+          folder: 'durable-feishu-test',
+          added_at: new Date().toISOString(),
+          channel_account_id: accountId,
+        });
+      },
+      onP2pSender: owner,
+      resolveEffectiveChatJid: (source) => {
+        if (!db.getRegisteredGroup(source)) throw new Error('missing binding');
+        return {
+          effectiveJid: 'web:durable-feishu-test',
+          agentId: null,
+          sourceJid: source,
+        };
+      },
+    });
+    await handler(event('om_first_scoped_dm', Date.now(), 'first'));
+    expect(db.getRegisteredGroup(jid)?.channel_account_id).toBe(accountId);
+    expect(executed).toHaveBeenCalledExactlyOnceWith('om_first_scoped_dm');
+    expect(owner).toHaveBeenCalledExactlyOnceWith('ou_durable_user');
+  });
+
   test('recovery gate queues a live event and executes it only after the gate opens', async () => {
     const accountId = `account-recovery-gate-${Date.now()}`;
     const executed = vi.fn();

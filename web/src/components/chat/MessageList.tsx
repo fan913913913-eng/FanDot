@@ -816,7 +816,7 @@ export function MessageList({
                               className="inline-flex items-center gap-1.5 rounded-full border border-blue-200/80 bg-blue-50/60 px-2.5 py-0.5 font-medium text-blue-700 hover:bg-blue-100/70 dark:border-blue-800/60 dark:bg-blue-950/40 dark:text-blue-300 transition-colors cursor-pointer"
                             >
                               <Link2 className="size-3.5 shrink-0" />
-                              连接飞书 / Telegram 等渠道
+                              连接微信或飞书
                             </button>
                           )
                         )}

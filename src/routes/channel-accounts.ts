@@ -127,9 +127,9 @@ async function createPendingWeChatQr(
 ): Promise<PendingWeChatQr> {
   const secret = loadChannelAccountSecret(account.secret_ref) ?? {};
   const started = await startWeChatQrOnboarding({
-    // A token belongs to this account and owner only. Cross-account token
-    // lists would leak identities between users in a multi-tenant deployment.
-    localTokenList: secret.botToken ? [secret.botToken] : [],
+    // Valid sessions use the reconnect path. A new QR must not advertise
+    // a revoked token, including when an expired QR is automatically refreshed.
+    localTokenList: [],
     bypassProxy: secret.bypassProxy !== 'false',
   });
   return {
@@ -880,17 +880,37 @@ routes.get('/:id/onboarding/status', authMiddleware, async (c) => {
           updateChannelAccountStatus(account.id, 'disconnected');
         } else {
           const secret = loadChannelAccountSecret(account.secret_ref) ?? {};
+          const accountId = account.id;
+          const verifyCode = pending.verifyCode;
+          const stillCurrent = () =>
+            pendingWeChatQr.get(accountId) === pending &&
+            pending.verifyCode === verifyCode;
           const state = await pollWeChatQrOnboarding(pending.qrcode, {
             baseUrl: pending.currentBaseUrl,
-            verifyCode: pending.verifyCode,
+            verifyCode,
             bypassProxy: secret.bypassProxy !== 'false',
+          }).catch((error) => {
+            if (stillCurrent()) throw error;
+            return null;
           });
+          // Another poll, logout or disable may have retired this QR during
+          // the long poll. Only the current session can commit credentials.
+          if (!state || !stillCurrent()) {
+            const latest = getChannelAccountForUser(account.id, user.id);
+            if (!latest)
+              return c.json({ error: 'Channel account not found' }, 404);
+            return c.json({
+              account: publicAccount(latest),
+              onboarding: onboardingPayload(latest),
+            });
+          }
           pending.status = state.status;
           if (state.status === 'scaned' && pending.verifyCode) {
             pending.verifyCode = undefined;
           }
           if (
-            state.status === 'confirmed' &&
+            (state.status === 'confirmed' ||
+              state.status === 'binded_redirect') &&
             state.botToken &&
             state.ilinkBotId
           ) {
@@ -900,6 +920,10 @@ routes.get('/:id/onboarding/status', authMiddleware, async (c) => {
               botToken: state.botToken,
               ilinkBotId: state.ilinkBotId,
               baseUrl: state.baseUrl,
+              getUpdatesBuf:
+                existing.ilinkBotId === state.ilinkBotId
+                  ? existing.getUpdatesBuf
+                  : undefined,
             });
             pendingWeChatQr.delete(account.id);
             updateChannelAccountAuthStatus(account.id, 'authorized');
@@ -910,19 +934,12 @@ routes.get('/:id/onboarding/status', authMiddleware, async (c) => {
             // The phone has scanned successfully; only the polling IDC changed.
             pending.status = 'scaned';
           } else if (state.status === 'binded_redirect') {
-            const existing = loadChannelAccountSecret(account.secret_ref) ?? {};
             pendingWeChatQr.delete(account.id);
-            if (existing.botToken && existing.ilinkBotId) {
-              updateChannelAccountAuthStatus(account.id, 'authorized');
-              if (account.enabled)
-                await deps.reloadChannelAccount?.(account.id);
-            } else {
-              updateChannelAccountAuthStatus(
-                account.id,
-                'error',
-                'WeChat reports this bot is already bound, but local credentials are missing',
-              );
-            }
+            updateChannelAccountAuthStatus(
+              account.id,
+              'revoked',
+              '微信提示机器人已绑定，但没有返回新授权。请确认微信中选择的机器人并重新扫码。',
+            );
           } else if (
             state.status === 'expired' ||
             state.status === 'verify_code_blocked'
@@ -939,10 +956,11 @@ routes.get('/:id/onboarding/status', authMiddleware, async (c) => {
               );
               updateChannelAccountStatus(account.id, 'disconnected');
             } else {
-              pendingWeChatQr.set(
-                account.id,
-                await createPendingWeChatQr(account, refreshCount),
+              const replacement = await createPendingWeChatQr(
+                account,
+                refreshCount,
               );
+              if (stillCurrent()) pendingWeChatQr.set(account.id, replacement);
             }
           } else if (
             state.status === 'confirmed' &&
@@ -1030,6 +1048,9 @@ routes.post('/:id/pairing-code', authMiddleware, (c) => {
   }
   if (!hasChannelAccountSecret(account.secret_ref)) {
     return c.json({ error: 'Credentials are missing' }, 409);
+  }
+  if (account.provider === 'wechat' && account.auth_status !== 'authorized') {
+    return c.json({ error: '请先完成微信扫码授权，再生成配对码' }, 409);
   }
   return c.json(generatePairingCode(user.id, account.id));
 });

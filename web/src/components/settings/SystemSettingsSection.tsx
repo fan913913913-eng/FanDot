@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   AlertCircle,
-  ArrowRight,
   Loader2,
   RotateCcw,
   ServerCog,
@@ -884,22 +882,6 @@ export function HostIntegrationSettingsSection({
                 }
                 aria-describedby="host-integration-plugin-scan-description"
               />
-            </div>
-            <div className="grid gap-2 border-t border-border pt-6 sm:grid-cols-2">
-              <Link
-                to="/capabilities/mcp"
-                className="flex min-h-11 items-center justify-between rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover"
-              >
-                导入宿主机 MCP 副本
-                <ArrowRight className="size-4 text-muted-foreground" />
-              </Link>
-              <Link
-                to="/capabilities/plugins"
-                className="flex min-h-11 items-center justify-between rounded-lg border border-border bg-background px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-hover"
-              >
-                查看共享 Plugin Catalog
-                <ArrowRight className="size-4 text-muted-foreground" />
-              </Link>
             </div>
           </>
         )}

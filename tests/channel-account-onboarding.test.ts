@@ -8,6 +8,7 @@ const qr = vi.hoisted(() => ({
   next: 0,
   states: new Map<string, Record<string, unknown> | Error>(),
   pollOptions: [] as Array<Record<string, unknown> | undefined>,
+  startOptions: [] as Array<Record<string, unknown> | undefined>,
 }));
 
 vi.mock('../src/config.js', async (importOriginal) => {
@@ -34,7 +35,8 @@ vi.mock('../src/middleware/auth.ts', () => ({
   },
 }));
 vi.mock('../src/wechat-onboarding.js', () => ({
-  startWeChatQrOnboarding: vi.fn(async () => {
+  startWeChatQrOnboarding: vi.fn(async (options?: Record<string, unknown>) => {
+    qr.startOptions.push(options);
     qr.next += 1;
     return {
       qrcode: `qr-${qr.next}`,
@@ -59,7 +61,7 @@ const db = await import('../src/db.js');
 const secrets = await import('../src/channel-account-secrets.js');
 const routeModule = await import('../src/routes/channel-accounts.js');
 const routes = routeModule.default;
-const reload = vi.fn(async () => true);
+const reload = vi.fn(async (_accountId: string) => true);
 const disconnect = vi.fn(async () => undefined);
 routeModule.injectChannelAccountDeps({
   reloadChannelAccount: reload,
@@ -129,6 +131,101 @@ describe('account-bound WeChat QR onboarding', () => {
     });
     expect(qr.pollOptions.at(-1)).toMatchObject({ verifyCode: '2468' });
   });
+
+  test('replaces an expired login before issuing a usable account pairing code', async () => {
+    const { id } = await createWeChat('Expired login');
+    const ref = db.getChannelAccount(id)!.secret_ref;
+    secrets.saveChannelAccountSecret(ref, {
+      botToken: 'expired-token',
+      ilinkBotId: 'old-bot',
+      getUpdatesBuf: 'previous-cursor',
+      bypassProxy: 'false',
+    });
+    db.updateChannelAccountAuthStatus(id, 'revoked');
+    const start = () => routes.request(`/${id}/onboarding`, { method: 'POST' });
+    const status = () => routes.request(`/${id}/onboarding/status`);
+    const pair = () =>
+      routes.request(`/${id}/pairing-code`, { method: 'POST' });
+
+    expect((await pair()).status).toBe(409);
+    await start();
+    expect(qr.startOptions.at(-1)).toMatchObject({
+      localTokenList: [],
+      bypassProxy: false,
+    });
+    expect((await pair()).status).toBe(409);
+    qr.states.set(`qr-${qr.next}`, { status: 'expired' });
+    await status();
+    expect(qr.startOptions.at(-1)?.localTokenList).toEqual([]);
+    qr.states.set(`qr-${qr.next}`, { status: 'binded_redirect' });
+    expect(await (await status()).json()).toMatchObject({
+      account: { auth_status: 'revoked', has_credentials: false },
+    });
+    expect(reload).not.toHaveBeenCalledWith(id);
+
+    await start();
+    qr.states.set(`qr-${qr.next}`, {
+      status: 'confirmed',
+      botToken: 'fresh-token',
+      ilinkBotId: 'new-bot',
+    });
+    expect(await (await status()).json()).toMatchObject({
+      account: { auth_status: 'authorized', has_credentials: true },
+    });
+    expect(reload).toHaveBeenCalledWith(id);
+    expect(secrets.loadChannelAccountSecret(ref)).toEqual({
+      botToken: 'fresh-token',
+      ilinkBotId: 'new-bot',
+      bypassProxy: 'false',
+    });
+    const { code, ttlSeconds } = (await (await pair()).json()) as any;
+    expect(code).toMatch(/^[A-Z0-9]{6}$/);
+    expect(ttlSeconds).toBe(300);
+    const { verifyPairingCode } = await import('../src/telegram-pairing.js');
+    expect(verifyPairingCode(code)).toEqual({
+      userId: 'wechat-owner',
+      accountId: id,
+    });
+    expect(verifyPairingCode(code)).toBeNull();
+  });
+
+  test.each(['late confirmation', 'late failure'])(
+    'ignores a %s from an old poll after a successful scan',
+    async (result) => {
+      const { id } = await createWeChat(result);
+      await routes.request(`/${id}/onboarding`, { method: 'POST' });
+      const { pollWeChatQrOnboarding } =
+        await import('../src/wechat-onboarding.js');
+      const started = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      vi.mocked(pollWeChatQrOnboarding).mockImplementationOnce(async () => {
+        started.resolve();
+        await release.promise;
+        if (result === 'late failure') throw new Error('old request failed');
+        return { status: 'confirmed', botToken: 'stale', ilinkBotId: 'old' };
+      });
+      const status = () => routes.request(`/${id}/onboarding/status`);
+      const late = status();
+      await started.promise;
+      qr.states.set(`qr-${qr.next}`, {
+        status: 'confirmed',
+        botToken: 'current',
+        ilinkBotId: 'bot',
+      });
+      await status();
+      release.resolve();
+      expect(await (await late).json()).toMatchObject({
+        account: { auth_status: 'authorized', has_credentials: true },
+      });
+      expect(
+        secrets.loadChannelAccountSecret(db.getChannelAccount(id)!.secret_ref)
+          ?.botToken,
+      ).toBe('current');
+      expect(
+        reload.mock.calls.filter(([accountId]) => accountId === id),
+      ).toHaveLength(1);
+    },
+  );
 
   test('keeps QR and confirmation state isolated per account', async () => {
     const first = await createWeChat('WeChat first');

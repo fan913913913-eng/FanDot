@@ -84,6 +84,7 @@ import {
   setWorkspaceLastAgent,
 } from '../../utils/workspaceLastAgent';
 import { CHANNEL_LABEL } from '../settings/channel-meta';
+import { VISIBLE_IM_CHANNELS } from '../../constants/im-capabilities';
 import { getAgentProfileDisplayName } from '../../utils/agent-product';
 import { normalizeInteractionMode } from '../../lib/interaction-mode';
 
@@ -394,7 +395,12 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
       api
         .get<Record<string, boolean>>('/api/config/user-im/status')
         .then((data) => {
-          if (active) setImStatus(data);
+          if (!active) return;
+          setImStatus(
+            Object.fromEntries(
+              VISIBLE_IM_CHANNELS.map((key) => [key, Boolean(data[key])]),
+            ),
+          );
         })
         .catch(() => {});
     };
@@ -1101,8 +1107,7 @@ export function ChatView({ groupJid, onBack, headerLeft }: ChatViewProps) {
           <div className="flex items-center gap-2 px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-sm">
             <Link className="w-4 h-4 flex-shrink-0" />
             <span className="flex-1 min-w-0">
-              未配置消息渠道（飞书 / Telegram / Discord / QQ / 微信 / 钉钉 /
-              WhatsApp），消息无法与 FanDot 的直接对话互通
+              还没有连接微信或飞书，连接后即可在手机上与米饭聊天。
             </span>
             <button
               onClick={() => navigate('/setup/channels')}
